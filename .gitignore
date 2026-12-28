@@ -1,0 +1,9 @@
+.env
+*.local.json
+node_modules/
+supabase/.temp/
+
+# Fiyat ve tedarikçi verisi: public repoya girmez
+ozel/
+supabase/seed.sql
+*.csv
