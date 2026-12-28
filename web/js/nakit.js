@@ -64,6 +64,9 @@ function eurDeger(tutar, doviz, ozel) {
   if (doviz === 'USD') { const u = kur('USD', ozel); return u && e ? Number(tutar) * u / e : null; }
   return ozel || e ? Number(tutar) / Number(ozel || e) : null;
 }
+// Tahsilatta anlaşılan kur (gelen TL / sayılan euro); yalnız bilgi, hiçbir hesapta kullanılmaz
+const anlasilanKur = (h) => (h.yon === 'giris' && h.siparis_id && h.doviz === 'TRY' && harEUR(h)
+  ? `<div class="soluk">Alınan kur ${(h.tutar / harEUR(h)).toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}</div>` : '');
 const eu = (n) => (n == null || Number.isNaN(n) ? '–' : nf0.format(Math.round(n)) + ' €');
 const resmiGiris = (h) => h.yon === 'giris' && ['Banka', 'Kredi kartı'].includes(h.kanal);
 const belgeli = (h) => /^(Fatura|Resmî makbuz)/.test(h.belge || '');
@@ -416,7 +419,7 @@ function hareketHtml() {
       <div class="esnek"><div class="ad">${esc(h.karsi_taraf || h.kategori)}</div>
       <div class="soluk">${tTarih(h.tarih)} · ${esc(h.kategori)}${h.siparis_id ? ' · ' + esc(sipAd(h.siparis_id)) : ''}${h.notlar ? ' · ' + esc(h.notlar) : ''}</div></div>
       <div class="sag fiyat"><b style="color:${h.yon === 'giris' ? 'var(--yesil)' : 'var(--kirmizi)'}">${h.yon === 'giris' ? '+' : '−'}${harEUR(h) != null ? dv(harEUR(h), 'EUR') : dv(h.tutar, h.doviz)}</b>
-      ${h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)} ${h.yon === 'giris' ? 'geldi' : 'ödendi'}</div>${h.doviz === 'TRY' && !(h.yon === 'giris' && h.siparis_id) && gunKur(h.tarih) && Math.abs(harEUR(h) - gunEUR(h.tutar, h.doviz, h.tarih)) < 0.02 ? `<div class="soluk">TCMB satış ${gunKur(h.tarih).EUR.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}</div>` : ''}` : ''}</div></div>`).join('')}</div>` : '<div class="bos">Henüz hareket yok.</div>'}`;
+      ${h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)} ${h.yon === 'giris' ? 'geldi' : 'ödendi'}</div>${anlasilanKur(h)}${h.doviz === 'TRY' && !(h.yon === 'giris' && h.siparis_id) && gunKur(h.tarih) && Math.abs(harEUR(h) - gunEUR(h.tutar, h.doviz, h.tarih)) < 0.02 ? `<div class="soluk">TCMB satış ${gunKur(h.tarih).EUR.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}</div>` : ''}` : ''}</div></div>`).join('')}</div>` : '<div class="bos">Henüz hareket yok.</div>'}`;
 }
 
 function planSatir(p) {
@@ -473,7 +476,7 @@ function siparisHtml(alt) {
       <h3>Cari dökümü</h3>
       <div class="liste" style="border-radius:var(--r)">${har.length ? har.map((h) => `<div class="kalem" data-har="${h.id}"><div class="esnek"><div class="ad">${tTarih(h.tarih)} · ${esc(h.karsi_taraf || h.kategori)}</div>
         <div class="soluk">${esc([h.kanal, h.belge, h.notlar].filter(Boolean).join(' · '))}</div></div><div class="sag fiyat"><b>${dv(harEUR(h) ?? h.tutar, harEUR(h) != null ? s.para_birimi : h.doviz)}</b>
-        ${harEUR(h) != null && h.doviz !== s.para_birimi ? `<div class="soluk">Fiilen gelen ${dv(h.tutar, h.doviz)}</div>` : ''}</div></div>`).join('') : '<div class="kalem soluk">Kesimden sonra tahsilat yok.</div>'}</div>`;
+        ${harEUR(h) != null && h.doviz !== s.para_birimi ? `<div class="soluk">Fiilen gelen ${dv(h.tutar, h.doviz)}</div>${anlasilanKur(h)}` : ''}</div></div>`).join('') : '<div class="kalem soluk">Kesimden sonra tahsilat yok.</div>'}</div>`;
   }
   let topKalan = 0, topKalanEUR = 0;
   const kartlar = V.siparisler.map((s) => {
