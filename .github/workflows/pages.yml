@@ -2,7 +2,10 @@ name: GitHub Pages yayını
 on:
   push:
     branches: [main]
-    paths: ['web/**', '.github/workflows/pages.yml']
+    paths: ['web/**', 'scripts/kur_getir.py', '.github/workflows/pages.yml']
+  schedule:            # TCMB kuru 15:30'da yayımlanır (TR = UTC+3)
+    - cron: '47 12 * * 1-5'
+    - cron: '23 15 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +22,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 scripts/kur_getir.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

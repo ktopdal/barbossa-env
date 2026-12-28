@@ -39,12 +39,39 @@ function ayarSayi(k) { const v = ayar(k); return v == null || v === '' ? null : 
 function kur(doviz, ozel) {
   if (!doviz || doviz === 'TRY') return 1;
   if (ozel) return Number(ozel);
-  return doviz === 'EUR' ? ayarSayi('kur_eur') : doviz === 'USD' ? ayarSayi('kur_usd') : null;
+  const son = gunKur(bugun());
+  return doviz === 'EUR' ? ayarSayi('kur_eur') ?? son?.EUR ?? null : doviz === 'USD' ? ayarSayi('kur_usd') ?? son?.USD ?? null : null;
 }
+// Verilen günün TCMB döviz alış kuru; o gün yayımlanmadıysa önceki son iş günü
+function gunKur(iso) {
+  let g = null;
+  for (const k of Object.keys(V.kurlar || {})) if (k <= iso && (!g || k > g)) g = k;
+  return g && g >= gunEkle(iso, -12) ? { gun: g, ...V.kurlar[g] } : null;
+}
+// O günün kuruyla euro karşılığı
+function gunEUR(tutar, doviz, iso) {
+  if (tutar == null || !iso) return null;
+  if (doviz === 'EUR') return Number(tutar);
+  const k = gunKur(iso);
+  if (!k) return null;
+  return Math.round((Number(tutar) * (doviz === 'USD' ? k.USD : 1) / k.EUR) * 100) / 100;
+}
+// Planlanan tutarların euro karşılığı (güncel kur ya da Ayarlar'daki plan kuru)
+function eurDeger(tutar, doviz, ozel) {
+  if (tutar == null) return null;
+  if (doviz === 'EUR') return Number(tutar);
+  const e = kur('EUR');
+  if (doviz === 'USD') { const u = kur('USD', ozel); return u && e ? Number(tutar) * u / e : null; }
+  return ozel || e ? Number(tutar) / Number(ozel || e) : null;
+}
+const eu = (n) => (n == null || Number.isNaN(n) ? '–' : nf0.format(Math.round(n)) + ' €');
+const resmiGiris = (h) => h.yon === 'giris' && ['Banka', 'Kredi kartı'].includes(h.kanal);
+const belgeli = (h) => /^(Fatura|Resmî makbuz)/.test(h.belge || '');
 const tlDeger = (tutar, doviz, ozel) => { const k = kur(doviz, ozel); return tutar == null || k == null ? null : Number(tutar) * k; };
 const harTL = (h) => (h.tl_karsiligi != null ? Number(h.tl_karsiligi) : tlDeger(h.tutar, h.doviz));
-// Euro karşılığı elle girilir; TL kurundan asla türetilmez
-const harEUR = (h) => (h.sozlesme_dovizinde != null ? Number(h.sozlesme_dovizinde) : h.doviz === 'EUR' ? Number(h.tutar) : null);
+// Kayıtlı euro karşılığı esastır; yoksa ödeme gününün kuru. Sipariş tahsilatında karşılık elle girilir, kurdan türetilmez.
+const harEUR = (h) => (h.sozlesme_dovizinde != null ? Number(h.sozlesme_dovizinde) : h.doviz === 'EUR' ? Number(h.tutar)
+  : h.yon === 'giris' && h.siparis_id ? null : gunEUR(h.tutar, h.doviz, h.tarih));
 const sipAd = (id) => V.siparisler.find((s) => s.id === id)?.ad || '';
 
 async function yukle() {
@@ -59,6 +86,8 @@ async function yukle() {
   [a, s, p, h, m].forEach((r) => hataVarsa(r.error));
   V.ayar = Object.fromEntries(a.data.map((x) => [x.anahtar, x]));
   V.siparisler = s.data; V.plan = p.data; V.hareket = h.data; V.maliyet = m.data;
+  try { const r = await fetch('kurlar.json', { cache: 'no-store' }); if (r.ok) V.kurlar = await r.json(); } catch { /* çevrimdışı: eldeki kurlar */ }
+  V.kurlar = V.kurlar || {};
   hesapla();
 }
 
@@ -73,6 +102,8 @@ function hesapla() {
   const kasa = { ...acilis };
   for (const h of har) kasa[h.doviz] = (kasa[h.doviz] || 0) + (h.yon === 'giris' ? 1 : -1) * Number(h.tutar);
   const acilisTL = acilis.TRY + (acilis.EUR ? tlDeger(acilis.EUR, 'EUR') ?? 0 : 0) + (acilis.USD ? tlDeger(acilis.USD, 'USD') ?? 0 : 0);
+  const acilisEUR = DOVIZLER.reduce((t, d) => t + (acilis[d] ? eurDeger(acilis[d], d) ?? 0 : 0), 0);
+  const kasaEUR = DOVIZLER.reduce((t, d) => t + (kasa[d] ? eurDeger(kasa[d], d) ?? 0 : 0), 0);
   let kasaTL = acilisTL;
   for (const h of har) kasaTL += (h.yon === 'giris' ? 1 : -1) * (harTL(h) ?? 0);
 
@@ -101,13 +132,13 @@ function hesapla() {
         p._kalan -= d; kalanTahsil.set(p.siparis_id, kalanTahsil.get(p.siparis_id) - d);
       }
     }
-    p._tl = p._kalan == null ? null : tlDeger(p._kalan, p.doviz, p.ozel_kur);
+    p._eur = p._kalan == null ? null : eurDeger(p._kalan, p.doviz, p.ozel_kur);
   }
   // Maliyet sekmelerindeki kalan ödemeler (kalıp ve tekne üretimi) de çıkış olarak plana girer
   const maliyetCikis = V.maliyet.filter((m) => ['kalip', 'uretim'].includes(m.kapsam) && Number(m.kalan_odeme) > 0).map((m) => ({
     id: 'm' + m.id, yon: 'cikis', kategori: m.kapsam === 'kalip' ? 'Sky 11 çizim, model ve kalıp' : 'Teknelerin kalan yapımı',
     siparis_id: m.siparis_id, kalem: m.urun, vade: m.odeme_gunu, doviz: m.doviz, tutar: m.kalan_odeme, durum: 'bekliyor',
-    _kalan: Number(m.kalan_odeme), _tl: tlDeger(m.kalan_odeme, m.doviz), _maliyet: true,
+    _kalan: Number(m.kalan_odeme), _eur: eurDeger(m.kalan_odeme, m.doviz), _maliyet: true,
   }));
 
   const today = bugun();
@@ -118,7 +149,7 @@ function hesapla() {
     tutarEksik: V.plan.filter((p) => p.tutar == null && !['odendi', 'iptal', 'opsiyonel'].includes(p.durum)),
     tarihsiz: aktifPlan.filter((p) => !p.vade),
     gecikmis: aktifPlan.filter((p) => p.vade && p.vade < today),
-    kurEksik: aktifPlan.filter((p) => p._tl == null),
+    kurEksik: aktifPlan.filter((p) => p._eur == null),
   };
   const planGun = (p, gecikmeli) => {
     if (!p.vade) return null;
@@ -128,19 +159,19 @@ function hesapla() {
   };
 
   function donemler(liste) {
-    let ac = acilisTL, acG = acilisTL;
+    let ac = acilisEUR, acG = acilisEUR;
     return liste.map(([bas, son, ad]) => {
       const d = { bas, son, ad, acilis: ac, acilisG: acG, giris: { 'Sipariş tahsilatı': 0, 'Diğer giriş': 0 }, cikis: {}, gerceklesenG: 0, gerceklesenC: 0, gecikmeliGiris: 0 };
       OZET_SATIR.forEach(([a]) => (d.cikis[a] = 0));
       const ozetAdi = (kat) => (OZET_SATIR.find(([, k]) => k.includes(kat)) || OZET_SATIR[6])[0];
       for (const h of har.filter((x) => x.tarih >= bas && x.tarih <= son)) {
-        const v = harTL(h) ?? 0;
+        const v = harEUR(h) ?? 0;
         if (h.yon === 'giris') { d.giris[h.kategori === 'Sipariş tahsilatı' ? 'Sipariş tahsilatı' : 'Diğer giriş'] += v; d.gerceklesenG += v; }
         else { d.cikis[ozetAdi(h.kategori)] += v; d.gerceklesenC += v; }
       }
       let gecG = 0;
       for (const p of aktifPlan) {
-        const g = planGun(p, false), gG = planGun(p, true), v = p._tl ?? 0;
+        const g = planGun(p, false), gG = planGun(p, true), v = p._eur ?? 0;
         if (p.yon === 'giris') {
           if (g && g >= bas && g <= son) d.giris[p.kategori === 'Sipariş tahsilatı' ? 'Sipariş tahsilatı' : 'Diğer giriş'] += v;
           if (gG && gG >= bas && gG <= son) gecG += v;
@@ -166,7 +197,7 @@ function hesapla() {
   const ay = donemler(aylik), hafta = donemler(haftalik);
   const enKotu = ay.reduce((m, d) => Math.min(m, d.kapanis), Infinity);
   const ilkAcik = ay.find((d) => d.kapanis < 0);
-  V.h = { kesim, kasa, kasaTL, acilisTL, sipTahsil, uyari, ay, hafta, enKotu, ilkAcik, aktifPlan, today };
+  V.h = { kesim, kasa, kasaTL, kasaEUR, acilisEUR, sipTahsil, uyari, ay, hafta, enKotu, ilkAcik, aktifPlan, today };
 }
 
 // ------------------------------------------------------------------
@@ -204,6 +235,8 @@ function hareketFormu(h, sonra) {
   const { sb, hataVarsa, bildir } = C;
   const yeni = !h.id;
   const katlar = h.yon === 'giris' ? [...GIRIS_KAT, ...CIKIS_KAT] : [...CIKIS_KAT, ...GIRIS_KAT];
+  const [, bt, bn] = (h.belge || '').match(/^(Fatura|Resmî makbuz|Diğer)?(?: · )?(.*)$/) || [];
+  h.belge_tur = bt || (bn ? 'Diğer' : ''); h.belge_no = bn || '';
   const alanlar = [
     { k: 'tarih', l: 'Tarih', t: 'tarih', zorunlu: true },
     { k: 'yon', l: 'Yön', t: 'secim', s: [['giris', 'Giriş (+)'], ['cikis', 'Çıkış (−)']] },
@@ -212,10 +245,11 @@ function hareketFormu(h, sonra) {
     { k: 'karsi_taraf', l: 'Kalem / karşı taraf' },
     { k: 'doviz', l: 'Döviz', t: 'secim', s: DOVIZLER.map((d) => [d, d]) },
     { k: 'tutar', l: 'Tutar', t: 'sayi', zorunlu: true },
-    { k: 'sozlesme_dovizinde', l: 'Euro karşılığı (€)', t: 'sayi', ipucu: 'TL ödemede kaç € sayıldığını yaz. Sözleşme carisinden yalnız bu düşer; kurdan hesaplanmaz.' },
-    { k: 'tl_karsiligi', l: 'Fiilî TL karşılığı', t: 'sayi', ipucu: 'Boşsa plan kuru kullanılır.' },
-    { k: 'kanal', l: 'Ödeme kanalı (nakit, banka...)' },
-    { k: 'belge', l: 'Belge / referans' },
+    { k: 'sozlesme_dovizinde', l: 'Euro karşılığı (€)', t: 'sayi', ipucu: h.yon === 'giris' ? 'Sipariş tahsilatında kaç € sayıldığını yaz; cariden yalnız bu düşer. Diğer girişlerde boş bırak, o günün kuruyla hesaplanır.' : 'Boş bırak: ödeme gününün Merkez Bankası euro kuruyla hesaplanır. Alım euro üzerinden anlaşıldıysa o tutarı yaz.' },
+    { k: 'tl_karsiligi', l: 'Fiilî TL karşılığı', t: 'sayi', ipucu: 'Yalnız EUR/USD ödemede; boşsa plan kuru kullanılır.' },
+    { k: 'kanal', l: 'Ödeme kanalı', t: 'secim', s: [...new Set(['', 'Banka', 'Nakit', 'Kredi kartı', 'Çek', h.kanal || ''])].map((x) => [x, x || '— seç —']) },
+    { k: 'belge_tur', l: 'Belge', t: 'secim', s: [['', 'Henüz girilmedi'], ['Fatura', 'Fatura'], ['Resmî makbuz', 'Resmî makbuz (vergi, SGK)'], ['Diğer', 'Diğer']] },
+    { k: 'belge_no', l: 'Belge no / referans' },
     { k: 'notlar', l: 'Not', t: 'uzun' },
   ];
   formModal(yeni ? (h.yon === 'giris' ? 'Yeni giriş' : 'Yeni çıkış') : 'Hareketi düzenle', alanlar, h, async (y) => {
@@ -224,12 +258,33 @@ function hareketFormu(h, sonra) {
       bildir('Euro karşılığını yaz; sözleşme carisinden bu tutar düşülecek', true); throw new Error('euro karşılığı eksik');
     }
     if (y.doviz === 'TRY') y.tl_karsiligi = y.tutar;
-    const kayit = { ...y, plan_id: h.plan_id ?? null };
+    // Kurdan hesaplanmış karşılık, tutar/tarih değişince yenilenir; elle yazılan korunur
+    const eski = h.id && !(h.yon === 'giris' && h.siparis_id) ? gunEUR(h.tutar, h.doviz, h.tarih) : null;
+    if (y.doviz === 'EUR') y.sozlesme_dovizinde = null;
+    else if (y.sozlesme_dovizinde == null || (eski != null && Math.abs(y.sozlesme_dovizinde - eski) < 0.005)) y.sozlesme_dovizinde = gunEUR(y.tutar, y.doviz, y.tarih);
+    const { belge_tur, belge_no, ...alan } = y;
+    const kayit = { ...alan, belge: [belge_tur, belge_no].filter(Boolean).join(' · '), plan_id: h.plan_id ?? null };
     const r = yeni ? await sb.from('nakit_hareketleri').insert(kayit) : await sb.from('nakit_hareketleri').update(kayit).eq('id', h.id);
     hataVarsa(r.error);
     if (h.plan_id && h._planiKapat) hataVarsa((await sb.from('nakit_plan').update({ durum: 'odendi' }).eq('id', h.plan_id)).error);
     bildir('Kaydedildi'); sonra();
   }, yeni ? null : async () => { hataVarsa((await sb.from('nakit_hareketleri').delete().eq('id', h.id)).error); bildir('Silindi'); sonra(); });
+}
+
+function faturaFormu(f, sonra) {
+  const { sb, hataVarsa, bildir } = C;
+  formModal(f.id ? 'Faturayı düzenle' : 'Kesilen fatura', [
+    { k: 'odeme_gunu', l: 'Fatura tarihi', t: 'tarih', zorunlu: true }, { k: 'kod', l: 'Fatura no' },
+    { k: 'doviz', l: 'Döviz', t: 'secim', s: DOVIZLER.map((d) => [d, d]) },
+    { k: 'plan_toplam', l: 'Fatura tutarı', t: 'sayi', zorunlu: true, ipucu: 'Sözleşme bedeli KDV dahilse KDV dahil, hariçse KDV hariç tutarı yaz. Euro karşılığı fatura gününün kuruyla hesaplanır.' },
+    { k: 'notlar', l: 'Not', t: 'uzun' },
+  ], f, async (y) => {
+    const e = gunEUR(y.plan_toplam, y.doviz, y.odeme_gunu);
+    if (e == null) { bildir('Bu tarihin kuru bulunamadı', true); throw new Error('kur yok'); }
+    const kayit = { ...y, kapsam: 'fatura', siparis_id: f.siparis_id, urun: 'Satış faturası', gerceklesen: e };
+    const r = f.id ? await sb.from('maliyet_kalemleri').update(kayit).eq('id', f.id) : await sb.from('maliyet_kalemleri').insert(kayit);
+    hataVarsa(r.error); bildir('Kaydedildi'); sonra();
+  }, f.id ? async () => { hataVarsa((await sb.from('maliyet_kalemleri').delete().eq('id', f.id)).error); bildir('Silindi'); sonra(); } : null);
 }
 
 function planFormu(p, sonra) {
@@ -313,17 +368,18 @@ function ozetHtml() {
   const ay = h.ay;
   const satir = (ad, f, cls = '') => `<tr class="${cls}"><td>${ad}</td>${ay.map((d) => `<td class="sayi">${tlKisa(f(d))}</td>`).join('')}</tr>`;
   return hizliDugmeler() + `
-    <div class="kart"><div class="soluk">Kasada şu an (TL eşdeğeri)</div>
-      <div style="font-size:30px;font-weight:700;margin:4px 0;color:${h.kasaTL < 0 ? 'var(--kirmizi)' : 'var(--lacivert)'}">${tl(h.kasaTL)}</div>
-      ${kasaSatir}<div class="soluk" style="margin-top:6px">Kasa kesimi ${tTarih(h.kesim)} · açılış ${tl(h.acilisTL)} · EUR plan kuru ${ayar('kur_eur') ? nf2.format(ayarSayi('kur_eur')) : 'yok'}</div></div>
+    <div class="kart"><div class="soluk">Elimizde kalan (güncel kurla €)</div>
+      <div style="font-size:30px;font-weight:700;margin:4px 0;color:${h.kasaEUR < 0 ? 'var(--kirmizi)' : 'var(--lacivert)'}">${dv(h.kasaEUR, 'EUR')}</div>
+      ${kasaSatir}<div class="soluk" style="margin-top:6px">Kasa kesimi ${tTarih(h.kesim)} · açılış ${eu(h.acilisEUR)} · 1 € = ${kur('EUR') ? kur('EUR').toLocaleString('tr-TR', { maximumFractionDigits: 4 }) + ' TL' : 'kur yok'}${ayar('kur_eur') ? ' (Ayarlar)' : gunKur(h.today) ? ` (TCMB ${tTarih(gunKur(h.today).gun)})` : ''}</div></div>
+    ${resmiKart()}
     <div class="izgara">
-      <div class="kart"><div class="soluk">En düşük ay sonu</div><b style="color:${h.enKotu < 0 ? 'var(--kirmizi)' : 'inherit'}">${tl(h.enKotu)}</b></div>
+      <div class="kart"><div class="soluk">En düşük ay sonu</div><b style="color:${h.enKotu < 0 ? 'var(--kirmizi)' : 'inherit'}">${eu(h.enKotu)}</b></div>
       <div class="kart"><div class="soluk">İlk açık ay</div><b>${h.ilkAcik ? esc(h.ilkAcik.ad) : 'Yok'}</b></div>
-      <div class="kart"><div class="soluk">Beklenen tahsilat</div><b>${tl(h.aktifPlan.filter((p) => p.yon === 'giris').reduce((a, p) => a + (p._tl || 0), 0))}</b></div>
-      <div class="kart"><div class="soluk">Planlı ödeme (yazılan)</div><b>${tl(h.aktifPlan.filter((p) => p.yon === 'cikis').reduce((a, p) => a + (p._tl || 0), 0))}</b></div>
+      <div class="kart"><div class="soluk">Beklenen tahsilat</div><b>${eu(h.aktifPlan.filter((p) => p.yon === 'giris').reduce((a, p) => a + (p._eur || 0), 0))}</b></div>
+      <div class="kart"><div class="soluk">Planlı ödeme (yazılan)</div><b>${eu(h.aktifPlan.filter((p) => p.yon === 'cikis').reduce((a, p) => a + (p._eur || 0), 0))}</b></div>
     </div><div class="ara"></div>
     ${uyarilar.length ? `<div class="ipucu" style="background:#fff1d6;margin-bottom:10px">${uyarilar.map((x) => '• ' + x).join('<br>')}</div>` : ''}
-    <div class="kart" style="overflow-x:auto"><h3>Aylık nakit projeksiyonu (TL)</h3><table class="genis">
+    <div class="kart" style="overflow-x:auto"><h3>Aylık nakit projeksiyonu (€)</h3><table class="genis">
       <tr><th></th>${ay.map((d) => `<th class="sayi">${esc(d.ad)}</th>`).join('')}</tr>
       ${satir('Açılış bakiyesi', (d) => d.acilis)}
       ${satir('Sipariş tahsilatı', (d) => d.giris['Sipariş tahsilatı'])}
@@ -341,9 +397,19 @@ function ozetHtml() {
     ${u.tutarEksik.length ? `<details class="grup"><summary>Tutarı eksik kalemler <span>${u.tutarEksik.length}</span></summary><div class="liste">${u.tutarEksik.map(planSatir).join('')}</div></details>` : ''}`;
 }
 
+function resmiKart() {
+  const har = V.hareket.filter((h) => h.tarih >= V.h.kesim);
+  const top = (l) => l.reduce((a, h) => a + (harTL(h) ?? 0), 0);
+  const cikis = har.filter((h) => h.yon === 'cikis'), eksik = cikis.filter((h) => !h.belge);
+  return `<div class="kart"><h3>Resmî hesap (TL)</h3>
+    <div class="satir"><span class="esnek">Banka hesabına giren</span><b>${tl(top(har.filter(resmiGiris)))}</b></div>
+    <div class="satir"><span class="esnek">Faturalı / makbuzlu ödeme</span><b>${tl(top(cikis.filter(belgeli)))}</b></div>
+    ${eksik.length ? `<div class="soluk">${eksik.length} ödemenin (${tl(top(eksik))}) belgesi henüz girilmedi. Harekete dokunup belgesini seç.</div>` : ''}</div>`;
+}
+
 function haftaHtml() {
   const { esc } = C;
-  return hizliDugmeler() + `<div class="kart" style="overflow-x:auto"><h3>İlk 13 hafta (TL eşdeğeri)</h3><table class="genis">
+  return hizliDugmeler() + `<div class="kart" style="overflow-x:auto"><h3>İlk 13 hafta (€)</h3><table class="genis">
     <tr><th>Hafta</th><th class="sayi">Açılış</th><th class="sayi">Giriş</th><th class="sayi">Ödeme</th><th class="sayi">Kapanış</th><th class="sayi">Açık</th><th class="sayi">Gecikmeli kap.</th><th class="sayi">Gerçekleşen</th></tr>
     ${V.h.hafta.map((d) => `<tr ${d.bas <= V.h.today && V.h.today <= d.son ? 'style="background:#e8f4fb"' : ''}><td>${esc(d.ad)}</td><td class="sayi">${tlKisa(d.acilis)}</td><td class="sayi">${tlKisa(d.toplamGiris)}</td>
       <td class="sayi">${tlKisa(d.toplamCikis)}</td><td class="sayi" style="${d.kapanis < 0 ? 'color:var(--kirmizi);font-weight:700' : 'font-weight:700'}">${tlKisa(d.kapanis)}</td>
@@ -359,13 +425,14 @@ function hareketHtml() {
   liste.filter((h) => h.tarih >= V.h.kesim).forEach((h) => { const v = harTL(h) ?? 0; h.yon === 'giris' ? (topG += v) : (topC += v); });
   return hizliDugmeler() + `<div class="kart"><div class="satir"><span class="esnek">Kesimden beri giriş</span><b style="color:var(--yesil)">${dv(eurG, 'EUR')} · ${tl(topG)}</b></div>
     <div class="satir"><span class="esnek">Kesimden beri çıkış</span><b style="color:var(--kirmizi)">${eurC ? dv(eurC, 'EUR') + ' · ' : ''}${tl(topC)}</b></div>
-    ${eurYok ? `<div class="soluk">${eurYok} hareketin euro karşılığı girilmedi; euro toplamına katılmadı.</div>` : ''}
-    <div class="satir"><span class="esnek">Kasada</span><b>${tl(V.h.kasaTL)}</b></div></div>
+    ${eurYok ? `<div class="soluk">${eurYok} hareketin euro karşılığı yok (kur bulunamadı ya da tahsilatta girilmedi); toplama katılmadı.</div>` : ''}
+    <div class="satir"><span class="esnek">Elimizde kalan</span><b>${dv(V.h.kasaEUR, 'EUR')} · ${tl(V.h.kasaTL)}</b></div>
+    ${Math.abs(V.h.kasaEUR - V.h.acilisEUR - eurG + eurC) >= 0.5 ? `<div class="soluk">Giriş − çıkış ${dv(V.h.acilisEUR + eurG - eurC, 'EUR')}; ${dv(V.h.kasaEUR - V.h.acilisEUR - eurG + eurC, 'EUR')} kur farkı.</div>` : ''}</div>${resmiKart()}
     ${liste.length ? `<div class="liste" style="border-radius:var(--r)">${liste.map((h) => `<div class="kalem" data-har="${h.id}">
       <div class="esnek"><div class="ad">${esc(h.karsi_taraf || h.kategori)}</div>
       <div class="soluk">${tTarih(h.tarih)} · ${esc(h.kategori)}${h.siparis_id ? ' · ' + esc(sipAd(h.siparis_id)) : ''}${h.notlar ? ' · ' + esc(h.notlar) : ''}</div></div>
-      <div class="sag fiyat"><b style="color:${h.yon === 'giris' ? 'var(--yesil)' : 'var(--kirmizi)'}">${h.yon === 'giris' ? '+' : '−'}${dv(h.tutar, h.doviz)}</b>
-      ${h.doviz !== 'TRY' ? `<div class="soluk">${tl(harTL(h))}</div>` : ''}${h.sozlesme_dovizinde != null ? `<div class="soluk">${dv(h.sozlesme_dovizinde, 'EUR')} karşılığı</div>` : ''}</div></div>`).join('')}</div>` : '<div class="bos">Henüz hareket yok.</div>'}`;
+      <div class="sag fiyat"><b style="color:${h.yon === 'giris' ? 'var(--yesil)' : 'var(--kirmizi)'}">${h.yon === 'giris' ? '+' : '−'}${harEUR(h) != null ? dv(harEUR(h), 'EUR') : dv(h.tutar, h.doviz)}</b>
+      ${h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)} ${h.yon === 'giris' ? 'geldi' : 'ödendi'}</div>${harEUR(h) && h.doviz === 'TRY' ? `<div class="soluk">1 € = ${nf2.format(h.tutar / harEUR(h))} TL</div>` : ''}` : ''}</div></div>`).join('')}</div>` : '<div class="bos">Henüz hareket yok.</div>'}`;
 }
 
 function planSatir(p) {
@@ -375,7 +442,7 @@ function planSatir(p) {
     <div class="soluk">${p.vade ? tTarih(p.vade) : 'Vade yok'} · ${esc(p.kategori)}${p.siparis_id ? ' · ' + esc(sipAd(p.siparis_id)) : ''}${p.durum !== 'bekliyor' ? ' · ' + PLAN_DURUM[p.durum] : ''}
     ${p.vade && p.vade < V.h.today && kalan > 0 ? ' · <span style="color:var(--kirmizi)">vadesi geçti</span>' : ''}</div></div>
     <div class="sag fiyat">${tam == null ? '<span class="rozet d-talep">Tutar eksik</span>' : `<b style="color:${p.yon === 'giris' ? 'var(--yesil)' : 'var(--kirmizi)'}">${dv(kalan, p.doviz)}</b>`}
-    ${tam != null && kalan !== Number(tam) ? `<div class="soluk">${dv(tam, p.doviz)} üzerinden</div>` : ''}${p.doviz !== 'TRY' && p._tl ? `<div class="soluk">${tl(p._tl)}</div>` : ''}</div></div>`;
+    ${tam != null && kalan !== Number(tam) ? `<div class="soluk">${dv(tam, p.doviz)} üzerinden</div>` : ''}${p.doviz !== 'EUR' && p._eur ? `<div class="soluk">≈ ${dv(p._eur, 'EUR')}</div>` : ''}</div></div>`;
 }
 
 function planHtml(alt) {
@@ -386,7 +453,7 @@ function planHtml(alt) {
   const aktif = liste.filter((p) => p._kalan > 0 && p.durum !== 'opsiyonel');
   return `<div class="sekmeler"><button data-plan-yon="1" class="${yon === 'giris' ? 'secili' : ''}">Beklenen tahsilatlar</button><button data-plan-yon="2" class="${yon === 'cikis' ? 'secili' : ''}">Ödemeler</button></div>
     <button class="btn tam" data-yeni-plan="${yon}">+ ${yon === 'giris' ? 'Beklenen tahsilat' : 'Planlı ödeme'} ekle</button><div class="ara"></div>
-    <div class="kart"><div class="satir"><span class="esnek">Açık ${yon === 'giris' ? 'tahsilat' : 'ödeme'} (TL eşd.)</span><b>${tl(aktif.reduce((a, p) => a + (p._tl || 0), 0))}</b></div>
+    <div class="kart"><div class="satir"><span class="esnek">Açık ${yon === 'giris' ? 'tahsilat' : 'ödeme'} (€)</span><b>${eu(aktif.reduce((a, p) => a + (p._eur || 0), 0))}</b></div>
     ${DOVIZLER.map((d) => { const t = aktif.filter((p) => p.doviz === d).reduce((a, p) => a + p._kalan, 0); return t ? `<div class="satir soluk"><span class="esnek">${d}</span>${dv(t, d)}</div>` : ''; }).join('')}
     <div class="soluk">Bir kaleme dokununca düzenlersin; “Gerçekleşti” ile kasaya işlenir.</div></div>
     ${[...aylar.entries()].sort((a, b) => (a[0] === 'yok' ? 1 : b[0] === 'yok' ? -1 : a[0].localeCompare(b[0]))).map(([k, ps]) => `
@@ -405,6 +472,8 @@ function siparisHtml(alt) {
     const kalan = s.acilis_alacagi != null ? Number(s.acilis_alacagi) - yeni : null;
     const mal = V.maliyet.filter((m) => m.siparis_id === s.id);
     const malTop = mal.filter((m) => m.kapsam === 'tekne').reduce((a, m) => a + (Number(m.plan_toplam) || 0), 0);
+    const fat = V.maliyet.filter((m) => m.kapsam === 'fatura' && m.siparis_id === s.id);
+    const fatTop = fat.reduce((a, m) => a + (Number(m.gerceklesen) || 0), 0);
     return `<div class="kart"><div class="satir"><h2 class="esnek">${esc(s.ad)}</h2><button class="btn ikincil kucuk" data-sip-duz="${s.id}">Düzenle</button></div>
       <div class="soluk">${esc(s.model)}${s.motor ? ' · ' + esc(s.motor) : ''}${s.teslim_hedefi ? ' · Teslim ' + tTarih(s.teslim_hedefi) : ''}${s.sayfa_id ? ` · <a href="#/sayfa/${s.sayfa_id}">Envanter sayfası</a>` : ''}</div>
       <table><tr><td>Sözleşme bedeli</td><td class="sayi">${dv(s.sozlesme_bedeli, s.para_birimi)}</td></tr>
@@ -419,6 +488,11 @@ function siparisHtml(alt) {
       <div class="dugmeler"><button class="btn yesil" data-tahsilat="${s.id}">+ Tahsilat işle</button><a class="btn ikincil" href="#/nakit/maliyet/${s.id}">Maliyetleri</a></div></div>
       <h3>Taksitler (yeni tahsilat ilk açık vadeden düşer)</h3>
       <div class="liste" style="border-radius:var(--r)">${plan.length ? plan.map(planSatir).join('') : '<div class="kalem soluk">Planlı taksit yok.</div>'}</div><div class="ara"></div>
+      <h3>Faturalar</h3>
+      <div class="kart"><div class="satir"><span class="esnek">Sözleşme bedeli</span>${dv(s.sozlesme_bedeli, 'EUR')}</div><div class="satir"><span class="esnek">Kesilen fatura</span>${fat.length ? dv(fatTop, 'EUR') : 'girilmedi'}</div>
+      <div class="satir"><b class="esnek">Faturası kesilecek kalan</b><b>${s.sozlesme_bedeli == null ? 'Sözleşme bedeli eksik' : dv(Number(s.sozlesme_bedeli) - fatTop, 'EUR')}</b></div>
+      ${fat.map((m) => `<div class="kalem" data-fat="${m.id}"><div class="esnek">${tTarih(m.odeme_gunu)}${m.kod ? ' · ' + esc(m.kod) : ''}</div><div class="sag fiyat"><b>${dv(m.gerceklesen, 'EUR')}</b><div class="soluk">${dv(m.plan_toplam, m.doviz)}</div></div></div>`).join('')}
+      <div class="dugmeler"><button class="btn ikincil kucuk" data-yeni-fat="${s.id}">+ Kesilen fatura</button></div></div>
       <h3>Cari dökümü</h3>
       <div class="liste" style="border-radius:var(--r)">${har.length ? har.map((h) => `<div class="kalem" data-har="${h.id}"><div class="esnek"><div class="ad">${tTarih(h.tarih)} · ${esc(h.karsi_taraf || h.kategori)}</div>
         <div class="soluk">${esc([h.kanal, h.belge, h.notlar].filter(Boolean).join(' · '))}</div></div><div class="sag fiyat"><b>${dv(harEUR(h) ?? h.tutar, harEUR(h) != null ? s.para_birimi : h.doviz)}</b>
@@ -475,8 +549,8 @@ function maliyetHtml(alt) {
   }
   if (mod === 'kalip') {
     const liste = V.maliyet.filter((m) => m.kapsam === 'kalip');
-    const odenen = liste.reduce((a, m) => a + (tlDeger(m.odenen, m.doviz) || 0), 0), kalan = liste.reduce((a, m) => a + (tlDeger(m.kalan_odeme, m.doviz) || 0), 0);
-    return sekme + `<div class="kart"><div class="satir"><span class="esnek">Ödenen</span><b>${tl(odenen)}</b></div><div class="satir"><span class="esnek">Kalan ödeme</span><b>${tl(kalan)}</b></div>
+    const odenen = liste.reduce((a, m) => a + (eurDeger(m.odenen, m.doviz) || 0), 0), kalan = liste.reduce((a, m) => a + (eurDeger(m.kalan_odeme, m.doviz) || 0), 0);
+    return sekme + `<div class="kart"><div class="satir"><span class="esnek">Ödenen</span><b>${eu(odenen)}</b></div><div class="satir"><span class="esnek">Kalan ödeme</span><b>${eu(kalan)}</b></div>
       <div class="soluk">Kalıbın geçmiş maliyetini ve kalan ödemelerini parça parça gir. Kalan ödeme, ödeme günüyle nakit planına “Sky 11 çizim, model ve kalıp” olarak girer.</div></div>
       <button class="btn kucuk" data-yeni-mal="kalip">+ Kalıp kalemi</button><div class="ara"></div>${tablo(liste, (m) => (m.odenen != null ? 'ödenen ' + dv(m.odenen, m.doviz) : ''))}`;
   }
@@ -525,6 +599,8 @@ function baglaOrtak(yenile, sekme, alt) {
     const s = V.siparisler.find((x) => x.id === Number(b.dataset.tahsilat));
     hareketFormu({ tarih: bugun(), yon: 'giris', kategori: 'Sipariş tahsilatı', siparis_id: s.id, doviz: 'TRY' }, yenile);
   }));
+  $$('[data-yeni-fat]').forEach((b) => (b.onclick = () => faturaFormu({ siparis_id: Number(b.dataset.yeniFat), odeme_gunu: bugun(), doviz: 'TRY' }, yenile)));
+  $$('[data-fat]').forEach((el) => (el.onclick = () => faturaFormu({ ...V.maliyet.find((m) => m.id === Number(el.dataset.fat)) }, yenile)));
   const sipForm = (s) => formModal(s.id ? 'Siparişi düzenle' : 'Yeni sipariş', [
     { k: 'ad', l: 'Sipariş adı', zorunlu: true }, { k: 'model', l: 'Model' },
     { k: 'sayfa_id', l: 'Envanter sayfası', t: 'secim', s: [['', '—'], ...(C.D.sayfalar || []).filter((x) => x.tur === 'tekne').map((x) => [x.id, x.ad])], sayi: true },
