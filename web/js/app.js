@@ -197,15 +197,26 @@ async function gorGiris() {
       <label for="g-ad">Kullanıcı adı</label>
       <input id="g-ad" autocomplete="username" autocapitalize="none" autocorrect="off" required>
       <label for="g-sifre">Şifre</label>
-      <input id="g-sifre" type="password" autocomplete="current-password" required>
+      <div class="sifre-kutu"><input id="g-sifre" type="text" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <button type="button" id="g-goz" aria-label="Şifreyi gizle" aria-pressed="true"></button></div>
       <div class="ara"></div>
       <button class="btn tam">Giriş yap</button>
       <p class="soluk">Kullanıcı adı ve şifrenizi yöneticiniz verir.</p>
       <p class="soluk"><a href="#/kurulum">Uygulamayı telefona kurma rehberi</a></p>
     </form>`;
+  // Göz: varsayılan açık (yazılan görünür), dokununca gizler
+  const goz = $('#g-goz'), sifre = $('#g-sifre');
+  const gozCiz = () => {
+    const acik = sifre.type === 'text';
+    goz.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${acik ? '' : '<path d="M4 4l16 16"/>'}</svg>`;
+    goz.setAttribute('aria-label', acik ? 'Şifreyi gizle' : 'Şifreyi göster');
+    goz.setAttribute('aria-pressed', acik);
+  };
+  goz.onclick = () => { sifre.type = sifre.type === 'text' ? 'password' : 'text'; gozCiz(); sifre.focus(); };
+  gozCiz();
   $('#giris-form').onsubmit = async (e) => {
     e.preventDefault();
-    const btn = e.target.querySelector('button');
+    const btn = e.target.querySelector('.btn');
     btn.disabled = true;
     const ad = $('#g-ad').value.trim().toLowerCase();
     const { error } = await sb.auth.signInWithPassword({ email: `${ad}@${GIRIS_ALANI}`, password: $('#g-sifre').value });

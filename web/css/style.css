@@ -123,3 +123,8 @@ table.genis th, table.genis td { white-space: nowrap; font-size: 13px; padding: 
 table.genis td:first-child, table.genis th:first-child { position: sticky; left: 0; background: var(--kart); z-index: 1; }
 tr.ara-toplam td { font-weight: 600; background: #f6f9fb; }
 .dugmeler .esnek { flex: 1; }
+
+.sifre-kutu { position: relative; }
+.sifre-kutu input { padding-right: 52px; }
+.sifre-kutu button { position: absolute; right: 0; top: 0; bottom: 0; width: 48px; border: 0; background: none; color: var(--mavi);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; }
