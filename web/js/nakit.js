@@ -489,7 +489,7 @@ function siparisHtml(alt) {
       <h3>Taksitler (yeni tahsilat ilk açık vadeden düşer)</h3>
       <div class="liste" style="border-radius:var(--r)">${plan.length ? plan.map(planSatir).join('') : '<div class="kalem soluk">Planlı taksit yok.</div>'}</div><div class="ara"></div>
       <h3>Faturalar</h3>
-      <div class="kart"><div class="satir"><span class="esnek">Sözleşme bedeli</span>${dv(s.sozlesme_bedeli, 'EUR')}</div><div class="satir"><span class="esnek">Kesilen fatura</span>${fat.length ? dv(fatTop, 'EUR') : 'girilmedi'}</div>
+      <div class="kart"><div class="satir"><span class="esnek">Sözleşme bedeli</span>${dv(s.sozlesme_bedeli, 'EUR')}</div><div class="satir"><span class="esnek">Kesilen fatura</span>${dv(fatTop, 'EUR')}</div>
       <div class="satir"><b class="esnek">Faturası kesilecek kalan</b><b>${s.sozlesme_bedeli == null ? 'Sözleşme bedeli eksik' : dv(Number(s.sozlesme_bedeli) - fatTop, 'EUR')}</b></div>
       ${fat.map((m) => `<div class="kalem" data-fat="${m.id}"><div class="esnek">${tTarih(m.odeme_gunu)}${m.kod ? ' · ' + esc(m.kod) : ''}</div><div class="sag fiyat"><b>${dv(m.gerceklesen, 'EUR')}</b><div class="soluk">${dv(m.plan_toplam, m.doviz)}</div></div></div>`).join('')}
       <div class="dugmeler"><button class="btn ikincil kucuk" data-yeni-fat="${s.id}">+ Kesilen fatura</button></div></div>
