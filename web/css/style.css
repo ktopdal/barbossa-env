@@ -117,3 +117,9 @@ tr.toplam td { font-weight: 700; border-top: 2px solid var(--yazi); }
 .giris img { display: block; margin: 0 auto 16px; width: 88px; border-radius: 20px; }
 .adim-liste li { margin-bottom: 10px; }
 .ipucu { background: #e8f4fb; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+
+/* Nakit tabloları */
+table.genis th, table.genis td { white-space: nowrap; font-size: 13px; padding: 6px 8px; }
+table.genis td:first-child, table.genis th:first-child { position: sticky; left: 0; background: var(--kart); z-index: 1; }
+tr.ara-toplam td { font-weight: 600; background: #f6f9fb; }
+.dugmeler .esnek { flex: 1; }

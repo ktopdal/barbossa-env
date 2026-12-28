@@ -1,6 +1,7 @@
 // Barbossa ENV - ana uygulama (derleme gerektirmez)
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY, GIRIS_ALANI, PARA_BIRIMI } from './config.js';
+import { gorNakit } from './nakit.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'barbossa-env-oturum' },
@@ -140,6 +141,7 @@ function menuKur() {
     <a href="#/talep-ac">Talep aç</a>
     <a href="#/talepler">Talepler</a>
     ${yetkili() ? '<a href="#/satinalma">Satınalma</a>' : ''}
+    ${yonetici() ? '<a href="#/nakit">Nakit ve maliyet</a>' : ''}
     ${yonetici() ? '<a href="#/yonetim">Yönetim</a>' : ''}
     <a href="#/kurulum">Kurulum ve bildirimler</a>
     <button id="cikis-btn">Çıkış yap</button>`;
@@ -161,6 +163,7 @@ const ROTALAR = [
   [/^#\/talep\/(\d+)$/, gorTalep],
   [/^#\/satinalma(?:\/(\w+))?$/, gorSatinalma, { yetki: yetkili }],
   [/^#\/yonetim(?:\/(\w+))?$/, gorYonetim, { yetki: yonetici }],
+  [/^#\/nakit(?:\/(\w+))?(?:\/(\d+))?$/, (s, a) => gorNakit({ sb, D, $, $$, icerik, esc, baslik, bildir, hataVarsa, modal, sayiOku }, s, a), { yetki: yonetici }],
   [/^#\/kurulum$/, gorKurulum, { acik: true }],
 ];
 
