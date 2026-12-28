@@ -1,6 +1,6 @@
-"""TCMB günlük döviz alış kurlarını web/kurlar.json dosyasına yazar (yayın sırasında çalışır)."""
+"""TCMB günlük döviz satış kurlarını web/kurlar-satis.json dosyasına yazar (yayın sırasında çalışır)."""
 import datetime, json, re, sys, time, urllib.request, urllib.error
-YAYIN = 'https://env.barbossa.com.tr/kurlar.json'
+YAYIN = 'https://env.barbossa.com.tr/kurlar-satis.json'
 BASLANGIC = datetime.date(2026, 12, 1)
 
 def al(url):
@@ -20,7 +20,7 @@ while g <= bugun:
             x = al(f'https://www.tcmb.gov.tr/kurlar/{g:%Y%m}/{g:%d%m%Y}.xml')
             d = {}
             for kod in ('EUR', 'USD'):
-                m = re.search(rf'CurrencyCode="{kod}".*?<ForexBuying>([\d.]+)</ForexBuying>', x, re.S)
+                m = re.search(rf'CurrencyCode="{kod}".*?<ForexSelling>([\d.]+)</ForexSelling>', x, re.S)
                 d[kod] = float(m.group(1))
             kurlar[k] = d
         except urllib.error.HTTPError as e:
@@ -30,7 +30,7 @@ while g <= bugun:
             hata += 1; print(k, e, file=sys.stderr)
         time.sleep(0.2)
     g += datetime.timedelta(days=1)
-json.dump(dict(sorted(kurlar.items())), open('web/kurlar.json', 'w'))
+json.dump(dict(sorted(kurlar.items())), open('web/kurlar-satis.json', 'w'))
 print(len(kurlar), 'gün; hata', hata, '; son', list(sorted(kurlar.items()))[-2:])
 if not kurlar:
     sys.exit('Hiç kur alınamadı')

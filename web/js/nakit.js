@@ -42,7 +42,7 @@ function kur(doviz, ozel) {
   const son = gunKur(bugun());
   return doviz === 'EUR' ? ayarSayi('kur_eur') ?? son?.EUR ?? null : doviz === 'USD' ? ayarSayi('kur_usd') ?? son?.USD ?? null : null;
 }
-// Verilen günün TCMB döviz alış kuru; o gün yayımlanmadıysa önceki son iş günü
+// Verilen günün TCMB döviz satış kuru; o gün yayımlanmadıysa önceki son iş günü
 function gunKur(iso) {
   let g = null;
   for (const k of Object.keys(V.kurlar || {})) if (k <= iso && (!g || k > g)) g = k;
@@ -86,7 +86,7 @@ async function yukle() {
   [a, s, p, h, m].forEach((r) => hataVarsa(r.error));
   V.ayar = Object.fromEntries(a.data.map((x) => [x.anahtar, x]));
   V.siparisler = s.data; V.plan = p.data; V.hareket = h.data; V.maliyet = m.data;
-  try { const r = await fetch('kurlar.json', { cache: 'no-store' }); if (r.ok) V.kurlar = await r.json(); } catch { /* çevrimdışı: eldeki kurlar */ }
+  try { const r = await fetch('kurlar-satis.json', { cache: 'no-store' }); if (r.ok) V.kurlar = await r.json(); } catch { /* çevrimdışı: eldeki kurlar */ }
   V.kurlar = V.kurlar || {};
   hesapla();
 }
@@ -245,7 +245,7 @@ function hareketFormu(h, sonra) {
     { k: 'karsi_taraf', l: 'Kalem / karşı taraf' },
     { k: 'doviz', l: 'Döviz', t: 'secim', s: DOVIZLER.map((d) => [d, d]) },
     { k: 'tutar', l: 'Tutar', t: 'sayi', zorunlu: true },
-    { k: 'sozlesme_dovizinde', l: 'Euro karşılığı (€)', t: 'sayi', ipucu: h.yon === 'giris' ? 'Sipariş tahsilatında kaç € sayıldığını yaz; cariden yalnız bu düşer. Diğer girişlerde boş bırak, o günün kuruyla hesaplanır.' : 'Boş bırak: ödeme gününün Merkez Bankası euro kuruyla hesaplanır. Alım euro üzerinden anlaşıldıysa o tutarı yaz.' },
+    { k: 'sozlesme_dovizinde', l: 'Euro karşılığı (€)', t: 'sayi', ipucu: h.yon === 'giris' ? 'Sipariş tahsilatında kaç € sayıldığını yaz; cariden yalnız bu düşer. Diğer girişlerde boş bırak, o günün kuruyla hesaplanır.' : 'Boş bırak: ödeme gününün Merkez Bankası euro satış kuruyla hesaplanır. Alım euro üzerinden anlaşıldıysa o tutarı yaz.' },
     { k: 'tl_karsiligi', l: 'Fiilî TL karşılığı', t: 'sayi', ipucu: 'Yalnız EUR/USD ödemede; boşsa plan kuru kullanılır.' },
     { k: 'kanal', l: 'Ödeme kanalı', t: 'secim', s: [...new Set(['', 'Banka', 'Nakit', 'Kredi kartı', 'Çek', h.kanal || ''])].map((x) => [x, x || '— seç —']) },
     { k: 'belge_tur', l: 'Belge', t: 'secim', s: [['', 'Henüz girilmedi'], ['Fatura', 'Fatura'], ['Resmî makbuz', 'Resmî makbuz (vergi, SGK)'], ['Diğer', 'Diğer']] },
@@ -354,7 +354,7 @@ function ozetHtml() {
   return hizliDugmeler() + `
     <div class="kart"><div class="soluk">Elimizde kalan (güncel kurla €)</div>
       <div style="font-size:30px;font-weight:700;margin:4px 0;color:${h.kasaEUR < 0 ? 'var(--kirmizi)' : 'var(--lacivert)'}">${dv(h.kasaEUR, 'EUR')}</div>
-      ${kasaSatir}<div class="soluk" style="margin-top:6px">Kasa kesimi ${tTarih(h.kesim)} · açılış ${eu(h.acilisEUR)} · 1 € = ${kur('EUR') ? kur('EUR').toLocaleString('tr-TR', { maximumFractionDigits: 4 }) + ' TL' : 'kur yok'}${ayar('kur_eur') ? ' (Ayarlar)' : gunKur(h.today) ? ` (TCMB ${tTarih(gunKur(h.today).gun)})` : ''}</div></div>
+      ${kasaSatir}<div class="soluk" style="margin-top:6px">Kasa kesimi ${tTarih(h.kesim)} · açılış ${eu(h.acilisEUR)} · 1 € = ${kur('EUR') ? kur('EUR').toLocaleString('tr-TR', { maximumFractionDigits: 4 }) + ' TL' : 'kur yok'}${ayar('kur_eur') ? ' (Ayarlar)' : gunKur(h.today) ? ` (TCMB satış ${tTarih(gunKur(h.today).gun)})` : ''}</div></div>
     ${resmiKart()}
     <div class="izgara">
       <div class="kart"><div class="soluk">En düşük ay sonu</div><b style="color:${h.enKotu < 0 ? 'var(--kirmizi)' : 'inherit'}">${eu(h.enKotu)}</b></div>
@@ -411,12 +411,12 @@ function hareketHtml() {
     <div class="satir"><span class="esnek">Kesimden beri çıkış</span><b style="color:var(--kirmizi)">${eurC ? dv(eurC, 'EUR') + ' · ' : ''}${tl(topC)}</b></div>
     ${eurYok ? `<div class="soluk">${eurYok} hareketin euro karşılığı yok (kur bulunamadı ya da tahsilatta girilmedi); toplama katılmadı.</div>` : ''}
     <div class="satir"><span class="esnek">Elimizde kalan</span><b>${dv(V.h.kasaEUR, 'EUR')} · ${tl(V.h.kasaTL)}</b></div>
-    ${Math.abs(V.h.kasaEUR - V.h.acilisEUR - eurG + eurC) >= 0.5 ? `<div class="soluk">Giriş − çıkış ${dv(V.h.acilisEUR + eurG - eurC, 'EUR')}; ${dv(V.h.kasaEUR - V.h.acilisEUR - eurG + eurC, 'EUR')} kur farkı.</div>` : ''}</div>${resmiKart()}
+    ${Math.abs(V.h.kasaEUR - V.h.acilisEUR - eurG + eurC) >= 0.5 ? `<div class="soluk">Giriş − çıkış ${dv(V.h.acilisEUR + eurG - eurC, 'EUR')}; ${dv(V.h.kasaEUR - V.h.acilisEUR - eurG + eurC, 'EUR')} fark, tahsilatta anlaşılan euro ile günün kuru arasından gelir.</div>` : ''}</div>${resmiKart()}
     ${liste.length ? `<div class="liste" style="border-radius:var(--r)">${liste.map((h) => `<div class="kalem" data-har="${h.id}">
       <div class="esnek"><div class="ad">${esc(h.karsi_taraf || h.kategori)}</div>
       <div class="soluk">${tTarih(h.tarih)} · ${esc(h.kategori)}${h.siparis_id ? ' · ' + esc(sipAd(h.siparis_id)) : ''}${h.notlar ? ' · ' + esc(h.notlar) : ''}</div></div>
       <div class="sag fiyat"><b style="color:${h.yon === 'giris' ? 'var(--yesil)' : 'var(--kirmizi)'}">${h.yon === 'giris' ? '+' : '−'}${harEUR(h) != null ? dv(harEUR(h), 'EUR') : dv(h.tutar, h.doviz)}</b>
-      ${h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)} ${h.yon === 'giris' ? 'geldi' : 'ödendi'}</div>${harEUR(h) && h.doviz === 'TRY' ? `<div class="soluk">1 € = ${nf2.format(h.tutar / harEUR(h))} TL</div>` : ''}` : ''}</div></div>`).join('')}</div>` : '<div class="bos">Henüz hareket yok.</div>'}`;
+      ${h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)} ${h.yon === 'giris' ? 'geldi' : 'ödendi'}</div>${h.doviz === 'TRY' && !(h.yon === 'giris' && h.siparis_id) && gunKur(h.tarih) && Math.abs(harEUR(h) - gunEUR(h.tutar, h.doviz, h.tarih)) < 0.02 ? `<div class="soluk">TCMB satış ${gunKur(h.tarih).EUR.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}</div>` : ''}` : ''}</div></div>`).join('')}</div>` : '<div class="bos">Henüz hareket yok.</div>'}`;
 }
 
 function planSatir(p) {

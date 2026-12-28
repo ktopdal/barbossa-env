@@ -1,5 +1,5 @@
 // Barbossa ENV service worker: çevrimdışı kabuk + web push
-const SURUM = 'barbossa-env-v7';
+const SURUM = 'barbossa-env-v8';
 const KABUK = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/nakit.js', 'js/config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

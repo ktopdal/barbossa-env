@@ -7,4 +7,4 @@ supabase/.temp/
 ozel/
 supabase/seed.sql
 *.csv
-web/kurlar.json
+web/kurlar-satis.json
