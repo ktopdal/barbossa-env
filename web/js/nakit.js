@@ -271,22 +271,6 @@ function hareketFormu(h, sonra) {
   }, yeni ? null : async () => { hataVarsa((await sb.from('nakit_hareketleri').delete().eq('id', h.id)).error); bildir('Silindi'); sonra(); });
 }
 
-function faturaFormu(f, sonra) {
-  const { sb, hataVarsa, bildir } = C;
-  formModal(f.id ? 'Faturayı düzenle' : 'Kesilen fatura', [
-    { k: 'odeme_gunu', l: 'Fatura tarihi', t: 'tarih', zorunlu: true }, { k: 'kod', l: 'Fatura no' },
-    { k: 'doviz', l: 'Döviz', t: 'secim', s: DOVIZLER.map((d) => [d, d]) },
-    { k: 'plan_toplam', l: 'Fatura tutarı', t: 'sayi', zorunlu: true, ipucu: 'Sözleşme bedeli KDV dahilse KDV dahil, hariçse KDV hariç tutarı yaz. Euro karşılığı fatura gününün kuruyla hesaplanır.' },
-    { k: 'notlar', l: 'Not', t: 'uzun' },
-  ], f, async (y) => {
-    const e = gunEUR(y.plan_toplam, y.doviz, y.odeme_gunu);
-    if (e == null) { bildir('Bu tarihin kuru bulunamadı', true); throw new Error('kur yok'); }
-    const kayit = { ...y, kapsam: 'fatura', siparis_id: f.siparis_id, urun: 'Satış faturası', gerceklesen: e };
-    const r = f.id ? await sb.from('maliyet_kalemleri').update(kayit).eq('id', f.id) : await sb.from('maliyet_kalemleri').insert(kayit);
-    hataVarsa(r.error); bildir('Kaydedildi'); sonra();
-  }, f.id ? async () => { hataVarsa((await sb.from('maliyet_kalemleri').delete().eq('id', f.id)).error); bildir('Silindi'); sonra(); } : null);
-}
-
 function planFormu(p, sonra) {
   const { sb, hataVarsa, bildir } = C;
   const yeni = !p.id;
@@ -472,8 +456,6 @@ function siparisHtml(alt) {
     const kalan = s.acilis_alacagi != null ? Number(s.acilis_alacagi) - yeni : null;
     const mal = V.maliyet.filter((m) => m.siparis_id === s.id);
     const malTop = mal.filter((m) => m.kapsam === 'tekne').reduce((a, m) => a + (Number(m.plan_toplam) || 0), 0);
-    const fat = V.maliyet.filter((m) => m.kapsam === 'fatura' && m.siparis_id === s.id);
-    const fatTop = fat.reduce((a, m) => a + (Number(m.gerceklesen) || 0), 0);
     return `<div class="kart"><div class="satir"><h2 class="esnek">${esc(s.ad)}</h2><button class="btn ikincil kucuk" data-sip-duz="${s.id}">Düzenle</button></div>
       <div class="soluk">${esc(s.model)}${s.motor ? ' · ' + esc(s.motor) : ''}${s.teslim_hedefi ? ' · Teslim ' + tTarih(s.teslim_hedefi) : ''}${s.sayfa_id ? ` · <a href="#/sayfa/${s.sayfa_id}">Envanter sayfası</a>` : ''}</div>
       <table><tr><td>Sözleşme bedeli</td><td class="sayi">${dv(s.sozlesme_bedeli, s.para_birimi)}</td></tr>
@@ -488,11 +470,6 @@ function siparisHtml(alt) {
       <div class="dugmeler"><button class="btn yesil" data-tahsilat="${s.id}">+ Tahsilat işle</button><a class="btn ikincil" href="#/nakit/maliyet/${s.id}">Maliyetleri</a></div></div>
       <h3>Taksitler (yeni tahsilat ilk açık vadeden düşer)</h3>
       <div class="liste" style="border-radius:var(--r)">${plan.length ? plan.map(planSatir).join('') : '<div class="kalem soluk">Planlı taksit yok.</div>'}</div><div class="ara"></div>
-      <h3>Faturalar</h3>
-      <div class="kart"><div class="satir"><span class="esnek">Sözleşme bedeli</span>${dv(s.sozlesme_bedeli, 'EUR')}</div><div class="satir"><span class="esnek">Kesilen fatura</span>${dv(fatTop, 'EUR')}</div>
-      <div class="satir"><b class="esnek">Faturası kesilecek kalan</b><b>${s.sozlesme_bedeli == null ? 'Sözleşme bedeli eksik' : dv(Number(s.sozlesme_bedeli) - fatTop, 'EUR')}</b></div>
-      ${fat.map((m) => `<div class="kalem" data-fat="${m.id}"><div class="esnek">${tTarih(m.odeme_gunu)}${m.kod ? ' · ' + esc(m.kod) : ''}</div><div class="sag fiyat"><b>${dv(m.gerceklesen, 'EUR')}</b><div class="soluk">${dv(m.plan_toplam, m.doviz)}</div></div></div>`).join('')}
-      <div class="dugmeler"><button class="btn ikincil kucuk" data-yeni-fat="${s.id}">+ Kesilen fatura</button></div></div>
       <h3>Cari dökümü</h3>
       <div class="liste" style="border-radius:var(--r)">${har.length ? har.map((h) => `<div class="kalem" data-har="${h.id}"><div class="esnek"><div class="ad">${tTarih(h.tarih)} · ${esc(h.karsi_taraf || h.kategori)}</div>
         <div class="soluk">${esc([h.kanal, h.belge, h.notlar].filter(Boolean).join(' · '))}</div></div><div class="sag fiyat"><b>${dv(harEUR(h) ?? h.tutar, harEUR(h) != null ? s.para_birimi : h.doviz)}</b>
@@ -599,8 +576,6 @@ function baglaOrtak(yenile, sekme, alt) {
     const s = V.siparisler.find((x) => x.id === Number(b.dataset.tahsilat));
     hareketFormu({ tarih: bugun(), yon: 'giris', kategori: 'Sipariş tahsilatı', siparis_id: s.id, doviz: 'TRY' }, yenile);
   }));
-  $$('[data-yeni-fat]').forEach((b) => (b.onclick = () => faturaFormu({ siparis_id: Number(b.dataset.yeniFat), odeme_gunu: bugun(), doviz: 'TRY' }, yenile)));
-  $$('[data-fat]').forEach((el) => (el.onclick = () => faturaFormu({ ...V.maliyet.find((m) => m.id === Number(el.dataset.fat)) }, yenile)));
   const sipForm = (s) => formModal(s.id ? 'Siparişi düzenle' : 'Yeni sipariş', [
     { k: 'ad', l: 'Sipariş adı', zorunlu: true }, { k: 'model', l: 'Model' },
     { k: 'sayfa_id', l: 'Envanter sayfası', t: 'secim', s: [['', '—'], ...(C.D.sayfalar || []).filter((x) => x.tur === 'tekne').map((x) => [x.id, x.ad])], sayi: true },
