@@ -8,7 +8,7 @@ Telefona kurulan (PWA) envanter ve satınalma uygulaması. Arayüz GitHub Pages'
 | --- | --- |
 | `web/` | Uygulamanın kendisi (derleme gerekmez). Ayarlar: `web/js/config.js` |
 | `supabase/migrations/` | Veritabanı şeması, roller ve satır güvenliği (RLS) kuralları |
-| `supabase/seed.sql` | Başlangıç verisi (fiyat içerdiği için repoda yok; Supabase SQL Editor ile yüklenir) |
+| `supabase/seed.sql` | Eski başlangıç verisi (repoda yok). Güncel liste V31 "Sky 11 Envanter" sayfasından aktarıldı (28.12.2026) |
 | `supabase/functions/admin-users` | Yönetici işlemleri: kullanıcı ekleme, şifre sıfırlama, kilitleme |
 | `supabase/functions/push` | Web push bildirimleri |
 | `scripts/veri_uret.py` | Excel "App Veri" sayfasının CSV'sinden `seed.sql` üretir |

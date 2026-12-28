@@ -765,6 +765,17 @@ async function satinalmaBilgiKaydet(x, sessiz = false) {
 // ------------------------------------------------------------------
 // Satınalma
 // ------------------------------------------------------------------
+// Supabase tek sorguda en fazla 1000 satır döndürür; toplamlar için hepsini sayfa sayfa çek
+async function hepsiniGetir(tablo, alanlar, sira = 'id') {
+  const tum = [];
+  for (let bas = 0; ; bas += 1000) {
+    const r = await sb.from(tablo).select(alanlar).order(sira).range(bas, bas + 999);
+    if (r.error) return { data: tum, error: r.error };
+    tum.push(...r.data);
+    if (r.data.length < 1000) return { data: tum, error: null };
+  }
+}
+
 async function gorSatinalma(sekme = 'siparis') {
   baslik('Satınalma');
   const sekmeler = [['siparis', 'Sipariş listesi'], ['maliyet', 'Maliyetler'], ['paketler', 'Paketler']];
@@ -806,10 +817,10 @@ async function gorSatinalma(sekme = 'siparis') {
   } else if (sekme === 'maliyet') {
     await sayfalarYukle();
     const [k, f, t, tf] = await Promise.all([
-      sb.from('kalemler').select('id,sayfa_id,grup_id'),
-      sb.from('kalem_fiyatlari').select('kalem_id,fiyat'),
-      sb.from('talepler').select('id,sayfa_id,grup_id,kalem_id,durum'),
-      sb.from('talep_fiyatlari').select('talep_id,fiyat'),
+      hepsiniGetir('kalemler', 'id,sayfa_id,grup_id'),
+      hepsiniGetir('kalem_fiyatlari', 'kalem_id,fiyat', 'kalem_id'),
+      hepsiniGetir('talepler', 'id,sayfa_id,grup_id,kalem_id,durum'),
+      hepsiniGetir('talep_fiyatlari', 'talep_id,fiyat', 'talep_id'),
     ]);
     const fm = new Map(f.data.map((x) => [x.kalem_id, Number(x.fiyat) || 0]));
     const tfm = new Map(tf.data.map((x) => [x.talep_id, Number(x.fiyat) || 0]));
