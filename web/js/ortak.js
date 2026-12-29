@@ -41,6 +41,9 @@ export const trKucuk = (s) => String(s ?? '').toLocaleLowerCase('tr-TR');
 // Arama ve ad karşılaştırma için: "ÖRNEK MARİN " ile "Örnek Marin" aynıdır
 const HARF = { ı: 'i', ş: 's', ç: 'c', ğ: 'g', ü: 'u', ö: 'o', â: 'a', î: 'i', û: 'u' };
 export const sade = (s) => trKucuk(s).replace(/[ışçğüöâîû]/g, (c) => HARF[c]).replace(/[^a-z0-9]+/g, ' ').trim();
+// Dosya adında yalnız harf, rakam ve alt çizgi: "Envanter Sky 1 ŞÜKRÜ" -> Envanter_Sky_1_SUKRU
+const BUYUK = { İ: 'I', Ş: 'S', Ç: 'C', Ğ: 'G', Ü: 'U', Ö: 'O', Â: 'A', Î: 'I', Û: 'U' };
+export const dosyaMetni = (s) => String(s ?? '').normalize('NFC').replace(/[ışçğüöâîûİŞÇĞÜÖÂÎÛ]/g, (c) => HARF[c] || BUYUK[c]).replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '');
 const uzaklik = (a, b) => {
   let on = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {

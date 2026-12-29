@@ -1,5 +1,5 @@
 // Barbossa ERP - yedek: bütün kayıtları tek Excel dosyasına indirir ve o dosyadan geri yükler; listeleri Excel olarak verir
-import { sb, D, $, hepsiniGetir, hataVarsa, sayfalarYukle, indir, modal, esc, bildir } from './ortak.js';
+import { sb, D, $, hepsiniGetir, hataVarsa, sayfalarYukle, indir, modal, esc, bildir, dosyaMetni } from './ortak.js';
 import { xlsx, xlsxOku, gunOku } from './excel.js';
 import { gunluksuz } from './gunluk.js';
 import { V, yukle, tekneOzeti, bugun, gunAy, sipAd, harEUR, ayarYaz } from './veri.js';
@@ -24,7 +24,7 @@ async function ver(dosya) {
 // Ekrandaki listeyi Excel olarak verir
 export async function listeIndir(ad, baslik, satirlar) {
   const blob = xlsx([[ad.replace(/_/g, ' ').slice(0, 31), [baslik, ...satirlar]]]);
-  if (await ver(new File([blob], `Barbossa_${ad.replace(/[^\w-]+/g, '_')}_${bugun()}_${saatDakika()}.xlsx`, { type: blob.type }))) bildir('Excel dosyası hazır');
+  if (await ver(new File([blob], `Barbossa_${dosyaMetni(ad)}_${bugun()}_${saatDakika()}.xlsx`, { type: blob.type }))) bildir('Excel dosyası hazır');
 }
 
 const EK_TABLO = ['kalemler', 'sayfa_notlari', 'paketler', 'talepler', 'talep_hareketleri', 'profiller', 'usta_gruplari:kullanici_id', 'kalem_fiyatlari:kalem_id', 'talep_fiyatlari:talep_id'];

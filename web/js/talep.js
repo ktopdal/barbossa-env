@@ -38,7 +38,7 @@ export async function gorUstaAna() {
 // Talep aç: 3 adım
 // ------------------------------------------------------------------
 export async function gorTalepAc(qs) {
-  baslik('Talep aç');
+  baslik('Usta talebi aç');
   await sayfalarYukle();
   const p = new URLSearchParams(qs || '');
   const t = { sayfa: Number(p.get('sayfa')) || null, kalem: null, yeniAd: '', grup: null, adet: '', birim: 'AD', not: '', foto: null };
@@ -163,7 +163,7 @@ async function fotoKucult(dosya) {
 // Talepler
 // ------------------------------------------------------------------
 export async function gorTalepler(qs) {
-  baslik('Talepler');
+  baslik('Usta talepleri');
   const p = new URLSearchParams(qs || '');
   let durum = p.get('durum') || 'acik';
   let sayfa = p.get('sayfa') || '';
@@ -196,7 +196,7 @@ const talepKart = (t) => `<a class="kart" href="#/talep/${t.id}">
 
 export async function gorTalep(id) {
   id = Number(id);
-  baslik('Talep');
+  baslik('Usta talebi');
   const [t, h, f] = await Promise.all([
     sb.from('talep_listesi').select('*').eq('id', id).maybeSingle(),
     sb.from('talep_hareketleri').select('*').eq('talep_id', id).order('zaman'),

@@ -308,6 +308,12 @@ async function gorGiris() {
   };
 }
 
+// Uzun bir ad tabloyu ekrandan taşırırsa kutu yana kaydırılır; sığıyorsa sütun adları üstte kalır
+let tasmaBekler = 0;
+const tasmaBak = () => { cancelAnimationFrame(tasmaBekler); tasmaBekler = requestAnimationFrame(() => $$('.kutu.yalniz-genis').forEach((k) => k.classList.toggle('tasan', (k.firstElementChild?.offsetWidth || 0) > k.clientWidth + 1))); };
+new MutationObserver(tasmaBak).observe(icerik, { childList: true, subtree: true });
+window.addEventListener('resize', tasmaBak);
+
 // ------------------------------------------------------------------
 // Başlat
 // ------------------------------------------------------------------

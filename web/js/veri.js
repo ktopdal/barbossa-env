@@ -380,12 +380,12 @@ export function hesapla() {
     p._eur = p._kalan == null ? null : eurDeger(p._kalan, p.doviz, p.ozel_kur);
   }
   // Kalıp ve üretimdeki kalan ödemeler ile satın almaların kalanı da çıkış olarak plana girer
+  tedarikcileriKur();
   const maliyetCikis = V.maliyet.filter((m) => ['kalip', 'uretim'].includes(m.kapsam) && Number(m.kalan_odeme) > 0).map((m) => ({
     id: 'm' + m.id, yon: 'cikis', kategori: m.kapsam === 'kalip' ? 'Sky 11 çizim, model ve kalıp' : 'Teknelerin kalan yapımı',
-    siparis_id: m.siparis_id, kalem: m.urun, vade: m.odeme_gunu, doviz: m.doviz, tutar: m.kalan_odeme, durum: 'bekliyor',
+    siparis_id: m.siparis_id, kalem: m.urun + (m.tedarikci ? `, ${tedAd(m.tedarikci)}` : ''), vade: m.odeme_gunu, doviz: m.doviz, tutar: m.kalan_odeme, durum: 'bekliyor',
     _kalan: Number(m.kalan_odeme), _eur: eurDeger(m.kalan_odeme, m.doviz), _maliyet: m.id,
   }));
-  tedarikcileriKur();
   V.alim = alimlariTopla();
   const alimCikis = [];
   for (const a of V.alim) {
@@ -450,7 +450,7 @@ export function hesapla() {
   const aylik = [];
   for (let b = kesim; b <= planSonu; b = gunEkle(aySonu(b), 1)) {
     const s = aySonu(b) > planSonu ? planSonu : aySonu(b);
-    aylik.push([b, s, (b === ayBasi(b) ? '' : `${b.slice(8, 10)}–`) + ayAdi(b).slice(0, 3) + ' ' + b.slice(2, 4)]);
+    aylik.push([b, s, (b === ayBasi(b) ? '' : `${b.slice(8, 10)}–${s.slice(8, 10)} `) + ayAdi(b).slice(0, 3) + ' ' + b.slice(2, 4)]);
   }
   const haftalik = [];
   for (let i = 0, b = kesim; i < 13; i++, b = gunEkle(b, 7)) haftalik.push([b, gunEkle(b, 6), `${tKisa(b)}–${tKisa(gunEkle(b, 6))}`]);

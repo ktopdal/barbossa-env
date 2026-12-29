@@ -45,7 +45,7 @@ p { margin: 0 0 8px; }
 /* ------------------------------------------------------------ üst çubuk ve sayfa */
 #govde { padding: 0 22px 40px; }
 body.girisli #govde { margin-left: 226px; }
-#cubuk { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; height: var(--cubuk); margin: 0 -22px 12px; padding: 0 22px; background: rgba(255, 255, 255, .96); border-bottom: 1px solid var(--cizgi); }
+#cubuk { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; height: var(--cubuk); margin: 0 -22px 12px; padding: 0 22px; background: #fff; border-bottom: 1px solid var(--cizgi); }
 #cubuk h1 { flex: 1; min-width: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; min-width: 34px; padding: 0 7px; border: 1px solid transparent; border-radius: 8px; background: none; font-weight: 600; font-size: 13px; }
 .cb:hover { background: #EDF1F4; }
@@ -55,12 +55,12 @@ body.girisli #govde { margin-left: 226px; }
 #ara-ac { display: flex; align-items: center; gap: 8px; width: 270px; height: 34px; padding: 0 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: #F6F8FA; color: var(--soluk); font-size: 13px; text-align: left; }
 #ara-ac:hover { border-color: var(--kenar); }
 #ara-ac kbd { margin-left: auto; font: 600 11px/1 inherit; font-family: inherit; border: 1px solid var(--cizgi); border-radius: 5px; padding: 3px 5px; background: #fff; }
-#ust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; max-width: 1320px; min-height: 34px; }
+#ust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; max-width: 1560px; min-height: 34px; }
 #altbaslik { flex: 1 1 220px; min-width: 0; color: var(--soluk); font-size: 13px; }
 #eylem { display: flex; flex-wrap: wrap; gap: 8px; }
 #eylem:empty { display: none; }
 #ust:not(:has(#altbaslik:not(:empty), #eylem:not(:empty))) { display: none; }
-main { max-width: 1320px; }
+main { max-width: 1560px; }
 main.dar { max-width: 900px; }
 .bos { text-align: center; color: var(--soluk); padding: 34px 10px; }
 .bolum { margin-top: 18px; }
@@ -120,7 +120,7 @@ a.kart { display: block; color: inherit; text-decoration: none; }
 a.kart:hover { border-color: var(--kenar); }
 main h3 { font-size: 14px; margin: 14px 0 6px; }
 .kart > h3:first-child { margin-top: 0; }
-.izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.izgara { margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .izgara .kart { margin: 0; }
 .soluk { color: var(--soluk); font-size: 12px; font-weight: 400; }
 .sag { text-align: right; }
@@ -374,6 +374,11 @@ body.giriste main { max-width: none; }
 .sifre-kutu input { padding-right: 46px; }
 .sifre-kutu button { position: absolute; right: 0; top: 0; bottom: 0; width: 42px; border: 0; background: none; color: var(--ana); display: flex; align-items: center; justify-content: center; }
 
+@media (min-width: 1200px) {
+  /* uzun listelerde sütun adları üstte kalır */
+  .kutu.yalniz-genis:not(.tasan) { overflow: clip; }
+  .kutu.yalniz-genis:not(.tasan) thead th { position: sticky; top: var(--cubuk); z-index: 2; }
+}
 @media (min-width: 960px) {
   .alim-kaydir { max-height: calc(100vh - 210px); overflow: auto; }
   #sip-panel { position: sticky; top: calc(var(--cubuk) + 10px); }
@@ -469,6 +474,6 @@ body.giriste main { max-width: none; }
   .gelen-baslik { display: none; }
   .modal .gelen { grid-template-columns: 18px 62px minmax(0, 1fr) 60px 30px; }
 }
-@media (min-width: 640px) and (max-width: 959px) { #govde { padding-left: 18px; padding-right: 18px; } .iki > * { flex-basis: 320px; } .sayilar { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+@media (min-width: 640px) and (max-width: 959px) { #govde { padding-left: 18px; padding-right: 18px; } #cubuk { margin-left: -18px; margin-right: -18px; padding-left: 12px; padding-right: 12px; } .iki > * { flex-basis: 320px; } .sayilar { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
 @media print { #yan, #alt, #eylem, #cubuk { display: none !important; } body.girisli #govde { margin: 0; } }
 @media (prefers-reduced-motion: reduce) { #yan { transition: none; } }

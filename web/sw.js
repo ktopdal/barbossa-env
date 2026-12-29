@@ -1,5 +1,5 @@
 // Barbossa ERP service worker: çevrimdışı kabuk + web push
-const SURUM = 'barbossa-erp-v15';
+const SURUM = 'barbossa-erp-v16';
 const KABUK = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'js/vendor/supabase.js',
   ...['app', 'arama', 'config', 'excel', 'fis', 'formlar', 'gecmis', 'gunluk', 'ikon', 'kurulum', 'maliyet', 'malzeme', 'musteri', 'nakit', 'ortak', 'panel', 'pdf', 'pdf-yazi', 'satinalma', 'siparisdosya', 'talep', 'tedarikci', 'tekne', 'veri', 'yedek', 'yonetim'].map((m) => `js/${m}.js`),
   'icons/logo-beyaz.webp', 'icons/logo-yatay.webp', 'icons/logo-siparis.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];

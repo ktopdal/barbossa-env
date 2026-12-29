@@ -45,10 +45,10 @@ export function formModal(baslikMetni, alanlar, kayit, kaydet, sil, { alt = '', 
       e.target.disabled = true;
       try { await kaydet(y); kapat(); } catch (x) { if (x?.alan) eksikAc(x.alan); else { console.error(x); if (x instanceof TypeError || x instanceof ReferenceError) bildir('Kaydedilemedi: ' + x.message, true); } } finally { e.target.disabled = false; }
     };
-    $$('[data-ted]', m).forEach((b) => (b.onclick = () => tedarikciSec({ secili: $('#f-' + b.dataset.ted, m).value }, (ad) => {
-      $('#f-' + b.dataset.ted, m).value = ad; $('span', b).textContent = ad || PIYASA; b.classList.remove('bosta');
+    $$('[data-ted]', m).forEach((b) => { const bos = alanlar.find((a) => a.k === b.dataset.ted).bos || 'Yazılmadı'; b.onclick = () => tedarikciSec({ secili: $('#f-' + b.dataset.ted, m).value, bos: bos === PIYASA ? '' : bos }, (ad) => {
+      $('#f-' + b.dataset.ted, m).value = ad; $('span', b).textContent = ad || bos; b.classList.toggle('bosta', !ad && bos !== PIYASA);
       $('#f-' + b.dataset.ted, m).dispatchEvent(new Event('input', { bubbles: true }));
-    })));
+    }); });
     if (sil) $('#f-sil', m).onclick = async () => { if (confirm(silSor)) { try { await sil(); kapat(); } catch { /* hata gösterildi */ } } };
     if (hazir) { hazir(m, oku); m.addEventListener('input', () => hazir(m, oku)); }
     if (matchMedia('(pointer: fine)').matches) $('input:not([type=checkbox]):not([type=date]), select', m)?.focus();
@@ -268,7 +268,7 @@ export function maliyetFormu(m, sonra) {
     const r = yeni ? await sb.from('maliyet_kalemleri').insert({ ...kayit, sira: 999 }) : await sb.from('maliyet_kalemleri').update(kayit).eq('id', m.id);
     hataVarsa(r.error); bildir('Kaydedildi'); sonra();
   }, yeni ? null : async () => { hataVarsa((await sb.from('maliyet_kalemleri').delete().eq('id', m.id)).error); bildir('Silindi'); sonra(); },
-  iscilik ? { alt: '<p class="soluk" style="margin:4px 0 0">Bu teknenin payına düşen işçilik, euro olarak.</p>' } : {});
+  { alt: iscilik ? '<p class="soluk" style="margin:4px 0 0">Bu teknenin payına düşen işçilik, euro olarak.</p>' : m.siparis_id || m.model ? `<p class="soluk" style="margin:0">${esc(V.siparisler.find((s) => s.id === m.siparis_id)?.ad || m.model)}</p>` : '' });
 }
 
 // ------------------------------------------------------------------ tutarı yazılmamış ödemeler topluca

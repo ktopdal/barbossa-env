@@ -1,6 +1,6 @@
 // Barbossa ERP - satın almacıya giden talep: metin, PDF, Excel ve CSV
 // Kural: bunların hiçbirinde fiyat yazmaz. Bu dosya talep satırından yalnız aşağıdaki alanları alır.
-import { adetFmt } from './ortak.js';
+import { adetFmt, dosyaMetni } from './ortak.js';
 import { sipAd, gunAy, tTarih, tedAd, tedAnahtar } from './veri.js';
 import { xlsx, BICIM } from './excel.js';
 import { Pdf, A4 } from './pdf.js';
@@ -32,8 +32,7 @@ export function siparisMetni(a, yildiz = true) {
 // Satin_alma_S261229-1_Sky_4_AHMET_2026-12-29_0410.pdf
 function dosyaAdi(a, uzanti) {
   const t = new Date(), iki = (n) => String(n).padStart(2, '0');
-  const ad = siparisTeknesi(a).replace(/[ığüşöçİĞÜŞÖÇâîûÂÎÛ]/g, (c) => ({ ı: 'i', ğ: 'g', ü: 'u', ş: 's', ö: 'o', ç: 'c', İ: 'I', Ğ: 'G', Ü: 'U', Ş: 'S', Ö: 'O', Ç: 'C', â: 'a', î: 'i', û: 'u', Â: 'A', Î: 'I', Û: 'U' }[c])).replace(/[^A-Za-z0-9]+/g, '_');
-  return `Satin_alma_${a.kod}_${ad}_${t.getFullYear()}-${iki(t.getMonth() + 1)}-${iki(t.getDate())}_${iki(t.getHours())}${iki(t.getMinutes())}.${uzanti}`;
+  return `Satin_alma_${a.kod}_${dosyaMetni(siparisTeknesi(a))}_${t.getFullYear()}-${iki(t.getMonth() + 1)}-${iki(t.getDate())}_${iki(t.getHours())}${iki(t.getMinutes())}.${uzanti}`;
 }
 const dosya = (a, uzanti, blob) => new File([blob], dosyaAdi(a, uzanti), { type: blob.type });
 

@@ -67,5 +67,6 @@ function yaz(kayit, bas) {
   h.set('Content-Type', 'application/json'); h.set('Prefer', 'return=minimal');
   const body = JSON.stringify({ anahtar: `gecmis:${kayit.z}:${Math.random().toString(36).slice(2, 6)}`, deger: JSON.stringify(kayit), aciklama: '' });
   // keepalive: sayfa hemen kapansa da kayıt gider
-  fetch(REST + 'nakit_ayarlar', { method: 'POST', headers: h, body, keepalive: body.length < 15000 }).catch(() => { /* çevrimdışı: günlük satırı atlanır */ });
+  const gonder = (keepalive) => fetch(REST + 'nakit_ayarlar', { method: 'POST', headers: h, body, keepalive });
+  gonder(body.length < 15000).then((r) => { if (!r.ok && r.status !== 409) throw new Error(r.status); }).catch(() => gonder(false)).catch(() => { /* çevrimdışı: günlük satırı atlanır */ });
 }

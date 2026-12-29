@@ -125,14 +125,14 @@ function yeniTalep(q) {
 
   // --- sol liste
   const secili = () => new Set(E.satirlar.flatMap((x) => kodlar(x.a)));
-  const altSatir = (k) => [k.olcu, k.marka, k.hatlar ? (k.hatlar.length > 1 ? `${k.hatlar.length} hat: ${k.hatlar.map((h) => `${h.ad} ${adetFmt(h.miktar)}`).join(', ')}` : k.hatlar[0].ad) : k.yer].filter(Boolean).map(esc).concat(k.ted ? `<u>${esc(tedAd(k.ted))}</u>` : []).join(' · ');
+  const altSatir = (k) => [k.olcu, k.marka, k.hatlar ? (k.hatlar.length > 1 ? `${k.hatlar.length} hattın toplamı` : k.hatlar[0].ad) : k.yer].filter(Boolean).map(esc).concat(k.ted ? `<u>${esc(tedAd(k.ted))}</u>` : []).join(' · ');
   const listeCiz = () => {
     const kel = sade(S.ara).split(' ').filter(Boolean), l = kaynak.filter((k) => suz(k) && kel.every((w) => (k._ara = k._ara || sade(`${k.urun} ${k.olcu} ${k.marka} ${tedAd(k.ted)} ${k.grup} ${k.yer} ${k.a} ${k.not || ''}`)).includes(w))), sec = secili();
     let son = null;
     $('#liste').innerHTML = l.map((k, i) => {
       const bas = k.grup !== son ? `<h3>${esc(k.grup)}<span>${l.filter((x) => x.grup === k.grup).length}</span></h3>` : '', d = halk(once, k), s = kodlar(k.a).some((x) => sec.has(x));
       son = k.grup;
-      return `${bas}<label class="secim ${s ? 'secili' : ''}"><input type="checkbox" data-i="${i}" ${s ? 'checked' : ''}><span class="esnek"><b>${esc(k.urun)}</b>${altSatir(k) ? `<span class="soluk">${altSatir(k)}</span>` : ''}</span>${d ? `<span class="rozet ${d === 'geldi' ? 'tamam' : 'bilgi'}">${d}</span>` : k.liste ? `<span class="rozet">${k.liste}</span>` : ''}<span class="mik">${esc(mik(k)) || '–'}</span></label>`;
+      return `${bas}<label class="secim ${s ? 'secili' : ''}" ${k.hatlar ? `title="${esc(k.hatlar.map((h) => `${h.ad}: ${adetFmt(h.miktar)} m`).join('\n'))}"` : ''}><input type="checkbox" data-i="${i}" ${s ? 'checked' : ''}><span class="esnek"><b>${esc(k.urun)}</b>${altSatir(k) ? `<span class="soluk">${altSatir(k)}</span>` : ''}</span>${d ? `<span class="rozet ${d === 'geldi' ? 'tamam' : 'bilgi'}">${d}</span>` : k.liste ? `<span class="rozet">${k.liste}</span>` : ''}<span class="mik">${esc(mik(k)) || '–'}</span></label>`;
     }).join('') || `<div class="bos">${kaynak.length ? 'Bulunamadı. Listede yoksa aşağıdan ekle.' : E.tekne ? 'Bu teknenin malzeme listesi henüz boş. Ürünü aşağıdan ekleyebilirsin.' : 'Ortak kullanılan malzeme için liste yok. Ürünü aşağıdan ekle.'}</div>`;
     const kalan = l.filter((k) => !kodlar(k.a).some((x) => sec.has(x) || once.has(x)) && !k.liste); // yedek ve opsiyoneller topluca seçilmez
     $('#sayac').textContent = `${l.length} ürün${once.size ? `, ${kaynak.filter((k) => halk(once, k) === 'geldi').length} geldi, ${kaynak.filter((k) => halk(once, k) === 'istendi').length} istendi` : ''}`;

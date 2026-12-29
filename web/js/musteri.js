@@ -1,6 +1,6 @@
 // Barbossa ERP - müşteriler: adaydan teslime aşamalar, iletişim, müşteri carisi
 // Yazışma Kommo'da kalır; buraya yalnız ciddi görüşülen ve sipariş veren müşteri girer.
-import { $, $$, icerik, esc, ikon, baslik, bekci, bildir, sade, indir, excelDugme, genisYazi } from './ortak.js';
+import { $, $$, icerik, esc, ikon, baslik, bekci, bildir, sade, dosyaMetni, indir, excelDugme, genisYazi } from './ortak.js';
 import { V, yukle, tekneOzeti, kayitlar, kayitYaz, kayitSil, musteri, gunAy, tTarih, gunEkle, bugun, dv, eu, topla, harEUR, alinanKur } from './veri.js';
 import { formModal, paraGirisi, hareketSatir, planSatir, baglaSatirlar } from './formlar.js';
 import { iletisimDugmeleri } from './tedarikci.js';
@@ -149,5 +149,5 @@ async function hesapOzeti(x) {
   p.sayfalar.forEach((s, i) => { p.s = s; p.yaz(K, A4.boy - 24, 'Barbossa Marine & Yacht', 9, { r: SOLUK }); p.yaz(A4.en - K, A4.boy - 24, `${i + 1} / ${p.sayfalar.length}`, 9, { r: SOLUK, sag: true }); });
   const t = new Date(), iki = (n) => String(n).padStart(2, '0');
   const b = p.blob();
-  return new File([b], `Hesap_ozeti_${sade(x.ad).replace(/ /g, '_')}_${bugun()}_${iki(t.getHours())}${iki(t.getMinutes())}.pdf`, { type: b.type });
+  return new File([b], `Hesap_ozeti_${dosyaMetni(x.ad)}_${bugun()}_${iki(t.getHours())}${iki(t.getMinutes())}.pdf`, { type: b.type });
 }

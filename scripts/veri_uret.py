@@ -71,7 +71,7 @@ def main():
             )
             f = sayi(fiyat)
             if f is not None:
-                # Birim fiyat: bazı satırlarda (WÜRTH) "Kod" sütunu birim fiyatı tutuyor
+                # Birim fiyat: bir tedarikçinin satırlarında "Kod" sütunu birim fiyatı tutuyor
                 bf = None
                 kod_sayi = sayi(tkod) if tkod and all(c in '0123456789,.' for c in tkod) else None
                 if kod_sayi is not None and adet_v and abs(kod_sayi * adet_v - f) < 0.01:

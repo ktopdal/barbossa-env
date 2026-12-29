@@ -97,7 +97,7 @@ export function yeniListe() {
   modal(`<h2>Yeni malzeme listesi</h2>
     <label for="yt-ad">Listenin adı</label><input id="yt-ad">
     <label>Kopyalanacak liste</label>
-    <select id="yt-kaynak">${kaynaklar.map((s) => `<option value="${s.id}" ${s.tur === 'sablon' ? 'selected' : ''}>${esc(s.ad)}</option>`).join('')}</select>
+    <select id="yt-kaynak">${kaynaklar.map((s) => `<option value="${s.id}" ${s.tur === 'sablon' && !taslakListe(s) ? 'selected' : ''}>${esc(s.ad)}</option>`).join('')}</select>
     <p class="soluk">Kalemler, adetler, tedarikçiler, fiyatlar ve paketler kopyalanır; durumlar boş başlar.</p>
     <div class="dugmeler"><button class="btn" id="yt-tamam">Oluştur</button><button class="btn ikincil" data-kapat>Vazgeç</button></div>`,
   (m, kapat) => {

@@ -6,22 +6,23 @@ import { listeIndir } from './yedek.js';
 
 // ------------------------------------------------------------------ seçme penceresi (bütün ekranlarda ortak)
 // Piyasa sabit; altında kayıtlı adlar; yazılan ad yoksa en altta "Yeni tedarikçi ekle". kod: ürünün listedeki kodu, verilirse alındığı yerlerin fiyatı görünür.
-export function tedarikciSec({ baslikMetni = 'Tedarikçi seç', secili = null, kod = '', once = [], ilk = '' } = {}, sec) {
+// bos: alan boş kalınca ne denir (Atölye, Yazılmadı). Verilirse ilk seçenek odur ve "Piyasa" adıyla yazılır; verilmezse Piyasa boş demektir.
+export function tedarikciSec({ baslikMetni = 'Tedarikçi seç', secili = null, kod = '', once = [], ilk = '', bos = '' } = {}, sec) {
   const fiyat = new Map();
   for (const f of kod ? fiyatGecmisi(kod) : []) if (!fiyat.has(f.k)) fiyat.set(f.k, f);
   const onceK = new Set(once.map(tedAnahtar)), sirala = (x) => (fiyat.has(x.k) ? 0 : onceK.has(x.k) ? 1 : 2);
-  const hepsi = [{ k: 'piyasa', ad: PIYASA }, ...tedarikciListesi().sort((a, b) => sirala(a) - sirala(b))];
-  const seciliK = secili == null ? null : tedAnahtar(secili), ucuz = Math.min(...[...fiyat.values()].map((f) => f.birimE));
+  const hepsi = [...(bos ? [{ k: '', ad: bos }] : []), { k: 'piyasa', ad: PIYASA }, ...tedarikciListesi().sort((a, b) => sirala(a) - sirala(b))];
+  const seciliK = secili == null ? null : bos && !secili ? '' : tedAnahtar(secili), ucuz = Math.min(...[...fiyat.values()].map((f) => f.birimE));
   modal(`<h2>${esc(baslikMetni)}</h2><input type="search" id="ts-ara" placeholder="Ara ya da yeni ad yaz" aria-label="Tedarikçi ara ya da yeni ad yaz" autocomplete="off" value="${esc(ilk)}" style="margin-top:8px">
     <div class="secenekler" id="ts-liste"></div><div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => {
-    const al = (ad) => { kapat(); sec(tedAnahtar(ad) === 'piyasa' ? '' : ad); };
+    const al = (ad) => { kapat(); sec(tedAnahtar(ad) !== 'piyasa' ? ad : bos && ad ? PIYASA : ''); };
     const satir = (x) => { const f = fiyat.get(x.k); return `<button type="button" class="kalem" data-ts="${esc(x.k)}"><span class="esnek ad">${esc(x.ad)}${x.k === 'piyasa' ? ' <span class="soluk">belli bir firma değil</span>' : ''}</span>${f ? `<span class="n soluk">${dv(f.birim, f.doviz)}${f.birimE === ucuz && fiyat.size > 1 ? ', en ucuz' : ''} · ${gunAy(f.tarih)}</span>` : ''}${x.k === seciliK ? ikon('tamam', 16) : ''}</button>`; };
     const ciz = () => {
       const yazi = $('#ts-ara', m).value.trim(), q = sade(yazi), var_ = hepsi.some((x) => x.k === tedAnahtar(yazi)) && q;
       const uyan = hepsi.filter((x) => !q || sade(x.ad).includes(q)), yakin = q && !var_ ? hepsi.filter((x) => !uyan.includes(x) && benzer(x.ad, yazi)) : [];
       $('#ts-liste', m).innerHTML = `${uyan.map(satir).join('')}${yakin.length ? `<div class="kalem soluk" style="cursor:default;min-height:30px">Bu zaten var, o mu?</div>${yakin.map(satir).join('')}` : ''}
         ${q && !var_ ? `<button type="button" class="kalem" data-yeni style="color:var(--ana)">${ikon('arti', 18)}<span class="esnek ad">Yeni tedarikçi ekle: ${esc(yazi)}</span></button>` : ''}`;
-      $$('[data-ts]', m).forEach((b) => (b.onclick = () => al(hepsi.find((x) => x.k === b.dataset.ts).ad)));
+      $$('[data-ts]', m).forEach((b) => (b.onclick = () => al(b.dataset.ts ? hepsi.find((x) => x.k === b.dataset.ts).ad : '')));
       $('[data-yeni]', m)?.addEventListener('click', async (e) => {
         const b = benzerAd(yazi);
         if (b && !confirm(`"${b}" zaten kayıtlı. Yine de "${yazi}" ayrı bir tedarikçi olarak eklensin mi?`)) return;
