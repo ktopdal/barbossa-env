@@ -1,7 +1,7 @@
 // Barbossa ERP - satınalma: siparişi yaz, satınalmacıya gönder, geleni işle, ödemesini gir
 import { sb, D, $, $$, icerik, esc, adetFmt, baslik, bekci, gezinti, bildir, hataVarsa, modal, sayiOku, sayiYaz, trKucuk, indir } from './ortak.js';
-import { V, yukle, ekKalem, bugun, gunAy, tTarih, dv, eurDeger, gunEUR, gunKur, kurYaz, topla, sipAd, sipKodlari, kalemAnahtar, sonFiyatlar, ayar } from './veri.js';
-import { formModal, odeme, hareketSatir, baglaSatirlar } from './formlar.js';
+import { V, yukle, ekKalem, bugun, gunAy, tTarih, dv, eurDeger, gunEUR, gunKur, kurYaz, topla, sipAd, sipKodlari, kalemAnahtar, sonFiyatlar, ayar, DOVIZLER, SIMGE } from './veri.js';
+import { formModal, parcaliOdeme, hareketSatir, baglaSatirlar } from './formlar.js';
 
 const DURUM = { taslak: ['Taslak', ''], verildi: ['Sipariş verildi', 'bilgi'], kismi: ['Bir kısmı geldi', 'uyari'], geldi: ['Geldi', 'tamam'] };
 const PIYASA = 'Piyasadan';
@@ -47,7 +47,7 @@ const sakla = () => { try { localStorage.setItem(YEREL, JSON.stringify(yerel)); 
 // ------------------------------------------------------------------ sipariş yaz
 export async function gorSiparisYaz(q) {
   const gecerli = bekci(), p = new URLSearchParams(q || ''), kod = p.get('kod');
-  baslik(kod ? 'Siparişi düzenle' : 'Yeni sipariş', { geri: !!kod, alt: kod ? esc(kod) : 'Kalemleri seç, satınalmacına WhatsApp ya da e-postayla gönder.', eylem: '<a class="btn ikincil" href="#/satinalma/siparisler">Verilen siparişler</a>' });
+  baslik(kod ? 'Siparişi düzenle' : 'Yeni sipariş', { geri: !!kod, alt: kod ? esc(kod) : 'Kalemleri seç, siparişi oluştur. Göndermek isteğe bağlı.', eylem: '<a class="btn ikincil" href="#/satinalma/siparisler">Verilen siparişler</a>' });
   await yukle();
   if (!gecerli()) return;
   let E;
@@ -136,9 +136,9 @@ export async function gorSiparisYaz(q) {
           ${x.geldi ? '<span></span>' : `<button type="button" class="kaldir" data-kal="${i}" aria-label="${esc(x.urun)} çıkar">×</button>`}</div>`).join('')}</div>`).join('')}
       <div class="satir" id="sip-toplam" style="margin-top:12px"></div>
       <label for="sip-not">Satınalmacıya not</label><textarea id="sip-not" rows="2" placeholder="Örnek: Bu markayı bulamazsan önce bana sor">${esc(E.not)}</textarea>
-      <div class="dugmeler"><button type="button" class="btn" id="gonder">${E.kod && !E.taslak ? 'Kaydet' : 'Kaydet ve gönder'}</button>${!E.kod || E.taslak ? '<button type="button" class="btn ikincil" id="taslak">Taslak kaydet</button>' : ''}
+      <div class="dugmeler"><button type="button" class="btn" id="gonder">${E.kod && !E.taslak ? 'Değişiklikleri kaydet' : 'Sipariş oluştur'}</button>${!E.kod || E.taslak ? '<button type="button" class="btn ikincil" id="taslak">Taslak kaydet</button>' : ''}
         ${E.kod ? '' : '<button type="button" class="metin-btn" id="temizle">Temizle</button>'}</div>
-      <p class="soluk" style="margin:14px 0 0">Mal gelince "Geldi" dersin. Ödeme kasaya, tutar ${E.tekne ? 'bu teknenin' : 'ortak giderin'} maliyetine işlenir.</p>`;
+      <p class="soluk" style="margin:14px 0 0">Göndermek istersen, oluşturduktan sonra "Gönder" düğmesi WhatsApp ya da e-postayı sorar. Mal gelince tutarı ${E.tekne ? 'bu teknenin' : 'ortak giderin'} maliyetine işlenir.</p>`;
     toplam();
     if (!n) return;
     $$('[data-mik]').forEach((el) => (el.oninput = () => { E.satirlar[el.dataset.mik].miktar = sayiOku(el.value); degisti(); toplam(); }));
@@ -167,12 +167,10 @@ export async function gorSiparisYaz(q) {
     if (!taslak && eksik >= 0) { bildir(`Miktarı yaz: ${E.satirlar[eksik].urun}`, true); $(`[data-mik="${eksik}"]`).focus(); return; }
     dugme.disabled = true;
     try {
-      const gonderilsin = !taslak && (!E.kod || E.taslak);
       const yeniKod = await siparisKaydet(E, taslak);
       if (!E.kod) { delete yerel.yeni[E.tekne]; sakla(); }
       if (taslak) { bildir('Taslak kaydedildi'); location.hash = '#/satinalma/siparisler'; return; }
-      if (gonderilsin) gonderilecek = yeniKod;
-      bildir('Sipariş kaydedildi');
+      bildir(!E.kod || E.taslak ? 'Sipariş oluşturuldu' : 'Değişiklikler kaydedildi');
       location.hash = `#/satinalma/${yeniKod}`;
     } catch { dugme.disabled = false; }
   };
@@ -198,6 +196,7 @@ async function siparisKaydet(E, taslak) {
     miktar: x.miktar ?? null, birim: x.birim || '', plan_birim: x.fiyat ?? null, plan_toplam: x.fiyat != null && x.miktar != null ? yuv(x.fiyat * x.miktar) : null, doviz: 'EUR', notlar: i ? '' : E.not.trim(), sira: i + 1 }));
   const eski = V.maliyet.filter((m) => m.kapsam === 'satinalma' && m.kod === kod && m.sistem !== 'fis');
   const yeni = satirlar.filter((s) => !s.id).map(({ id, ...s }) => s);
+  satirlar.forEach((s) => { if (s.id) delete s.doviz; }); // gelen kalemin para birimi korunur
   const degisen = satirlar.filter((s) => s.id && Object.keys(s).some((k) => (eski.find((m) => m.id === s.id)?.[k] ?? null) !== (s[k] ?? null)));
   const silinen = eski.filter((m) => m.hazir == null && !satirlar.some((s) => s.id === m.id)).map((m) => m.id);
   if (yeni.length) hataVarsa((await sb.from('maliyet_kalemleri').insert(yeni)).error);
@@ -218,7 +217,6 @@ async function kopyala(metin, mesaj = 'Metin kopyalandı') {
   catch { modal(`<h2>Sipariş metni</h2><textarea rows="14" readonly>${esc(metin)}</textarea><div class="dugmeler"><button class="btn ikincil" data-kapat>Kapat</button></div>`, (m) => $('textarea', m).select()); }
 }
 
-let gonderilecek = null; // kaydedilince sipariş sayfasında gönderme penceresi açılsın
 const DOSYA = [['pdf', 'PDF', 'Excel görünümünde tablo'], ['xlsx', 'Excel', 'Açılıp düzenlenebilir'], ['csv', 'CSV', 'Başka programa aktarmak için']];
 async function gonderPenceresi(a) {
   const F = await import('./siparisdosya.js'); // metin ve dosyaların hiçbirinde fiyat yok
@@ -300,7 +298,7 @@ export async function gorSiparis(kod) {
       <div class="dugmeler"><button type="button" class="btn ikincil" id="kopya">Başka tekne için de yaz</button><button type="button" class="btn tehlike" id="sil">Siparişi sil</button></div>`;
     baglaSatirlar(icerik, yenile);
     gruplu(a).forEach(([t, l], i) => grupBagla(a, t, l, i, yenile, () => { duzelt.add(t); ciz(); }));
-    $('#ode').onclick = () => odeme(yenile, odemeOn(a, a.tedarikciler.filter((t) => t !== PIYASA).join(', ') || PIYASA, a.kalan || null, 'EUR'));
+    $('#ode').onclick = () => siparisOdemesi(a, a.tedarikciler.filter((t) => t !== PIYASA).join(', ') || PIYASA, kalanParcalar(a), yenile);
     $('#vade')?.addEventListener('change', async (e) => {
       hataVarsa((await sb.from('maliyet_kalemleri').update({ odeme_gunu: e.target.value || null }).eq('kapsam', 'satinalma').eq('kod', kod)).error);
       bildir('Kaydedildi'); yenile();
@@ -314,74 +312,95 @@ export async function gorSiparis(kod) {
     };
   };
   ciz();
-  if (gonderilecek === kod) { gonderilecek = null; gonderPenceresi(a); }
 }
-const odemeOn = (a, kime, tutar, doviz) => ({ kategori: 'Malzeme / satınalma', siparis_id: a.tekne, karsi_taraf: kime, tutar, doviz, notlar: `Sipariş ${a.kod}` });
+// Gelen kalemin tutarı kendi para birimiyle saklanır: odenen + doviz; gerceklesen aynı tutarın o günkü euro karşılığıdır
+const paraSec = (ozellik, secili, etiket) => `<select ${ozellik} aria-label="${esc(etiket)}">${DOVIZLER.map((d) => `<option value="${d}" ${d === secili ? 'selected' : ''}>${SIMGE[d]}</option>`).join('')}</select>`;
+const kendiTutari = (m) => (m.odenen != null ? [Number(m.odenen), m.doviz] : Number(m.gerceklesen) > 0 ? [Number(m.gerceklesen), 'EUR'] : [null, 'TRY']);
+const tutarHtml = (m) => { const [n, d] = kendiTutari(m); return d === 'EUR' ? dv(n) : `${dv(n, d)}<span class="soluk" style="display:block">${dv(m.gerceklesen)}</span>`; };
+const parcaTopla = (l) => { const t = new Map(); for (const [n, d] of l) if (n) t.set(d, yuv((t.get(d) || 0) + n)); return [...t].map(([doviz, tutar]) => ({ doviz, tutar })); };
+// Siparişin ödenmemiş kısmı, para birimlerine göre; başka para birimiyle ödendiyse kalan tek satır euro
+function kalanParcalar(a) {
+  const l = parcaTopla([...a.satirlar.map((m) => (m.gerceklesen != null ? kendiTutari(m) : [Number(m.plan_toplam) || 0, 'EUR'])), ...a.odemeler.map((h) => [-Number(h.tutar), h.doviz])]).filter((x) => Math.abs(x.tutar) > 0.004);
+  return !a.kalan ? [] : l.some((x) => x.tutar < 0) ? [{ doviz: 'EUR', tutar: a.kalan }] : l;
+}
+const siparisOdemesi = (a, kime, parcalar, sonra, gun) => parcaliOdeme({ kime, parcalar, gun, alt: `${a.kod}, ${tekneAdi(a.tekne)}`, borc: a.kalan, sabit: { kategori: 'Malzeme / satınalma', siparis_id: a.tekne, notlar: `Sipariş ${a.kod}` } }, sonra);
 
 function grupHtml(t, satirlar, i, duzelt) {
-  const l = satirlar.filter((m) => m.sistem !== 'fis'), fis = satirlar.find((m) => m.sistem === 'fis');
+  const l = satirlar.filter((m) => m.sistem !== 'fis'), fisler = satirlar.filter((m) => m.sistem === 'fis');
   const acik = l.filter((m) => m.hazir == null), gelen = l.filter((m) => m.hazir != null), giris = duzelt ? l : acik;
-  const satir = (m) => `<div class="gelen"><input type="checkbox" id="g${m.id}" data-gel="${m.id}" ${m.hazir != null ? 'checked' : ''}><label for="g${m.id}" style="margin:0;font-weight:500">${esc(m.urun)}<span class="soluk" style="display:block;font-weight:400">${esc([m.marka, mik(m) + ' istendi'].filter(Boolean).join(' · '))}</span></label>
-    <input data-gmik="${m.id}" inputmode="decimal" aria-label="${esc(m.urun)}, gelen miktar" value="${esc(sayiYaz(m.hazir ?? m.miktar))}"><input data-gtut="${m.id}" inputmode="decimal" aria-label="${esc(m.urun)}, tutar" placeholder="Tutar" value="${esc(sayiYaz(Number(m.gerceklesen) || ''))}"></div>`;
+  const fis = duzelt ? parcaTopla(fisler.map(kendiTutari)) : [], fisOn = fis.length === 1 ? fis[0] : fis.length ? { doviz: 'EUR', tutar: yuv(topla(fisler, (m) => m.gerceklesen)) } : { doviz: 'TRY', tutar: null };
+  const satir = (m) => { const [n, d] = kendiTutari(m); return `<div class="gelen"><input type="checkbox" id="g${m.id}" data-gel="${m.id}" ${m.hazir != null ? 'checked' : ''}><label for="g${m.id}">${esc(m.urun)}<span class="soluk">${esc([m.marka, mik(m) + ' istendi'].filter(Boolean).join(' · '))}</span></label>
+    <input data-gmik="${m.id}" inputmode="decimal" aria-label="${esc(m.urun)}, gelen miktar" value="${esc(sayiYaz(m.hazir ?? m.miktar))}"><input data-gtut="${m.id}" inputmode="decimal" aria-label="${esc(m.urun)}, toplam tutar" placeholder="Tutar" value="${esc(sayiYaz(n))}">${paraSec(`data-gpar="${m.id}"`, d, `${m.urun}, para birimi`)}</div>`; };
   return `<section class="bolum" data-grup="${i}"><div class="bb-satir"><h2>${esc(t)}</h2>${giris.length > 1 ? '<button type="button" class="metin-btn" data-hepsi>Hepsi geldi</button>' : ''}${gelen.length && !duzelt ? '<button type="button" class="metin-btn" data-duzelt>Düzelt</button>' : ''}</div>
     <div class="kutu" style="padding-bottom:${giris.length ? 14 : 4}px">
-    ${duzelt ? '' : gelen.map((m) => `<div class="satir" style="min-height:48px;padding:6px 0;border-bottom:1px solid var(--cizgi-acik)"><span class="esnek"><b style="font-weight:500">${esc(m.urun)}</b><span class="soluk" style="display:block">${esc([m.marka, [adetFmt(m.hazir), m.birim].filter(Boolean).join(' ') + (Number(m.hazir) !== Number(m.miktar) ? ` geldi, ${mik(m)} istenmişti` : ' geldi')].filter(Boolean).join(' · '))}</span></span><span class="n">${m.gerceklesen == null ? '<span class="gec">Tutar yok</span>' : Number(m.gerceklesen) === 0 && fis ? '<span class="soluk">Fişte</span>' : dv(m.gerceklesen)}</span></div>`).join('')}
-    ${fis && !duzelt ? `<div class="satir" style="min-height:48px"><span class="esnek"><b style="font-weight:500">Fiş toplamı</b>${fis.notlar ? `<span class="soluk" style="display:block">${esc(fis.notlar)}</span>` : ''}</span><b class="n">${dv(fis.gerceklesen)}</b></div>` : ''}
-    ${giris.length ? `${giris.map(satir).join('')}
-      <div class="ikili-alan" style="flex-wrap:wrap"><div style="flex:2 1 150px"><label for="ft${i}">Fiş toplamı</label><input id="ft${i}" inputmode="decimal" value="${duzelt && fis ? esc(sayiYaz(topla(l, (m) => m.gerceklesen) + Number(fis.gerceklesen))) : ''}"></div>
-        <div style="flex:1 1 90px"><label for="fd${i}">Para birimi</label><select id="fd${i}"><option value="TRY" ${duzelt ? '' : 'selected'}>TL</option><option value="EUR" ${duzelt ? 'selected' : ''}>€</option></select></div>
-        <div style="flex:2 1 150px"><label for="fg${i}">Geldiği gün</label><input id="fg${i}" type="date" value="${bugun()}"></div></div>
-      <div class="soluk">Ürün ürün tutar yazman şart değil; fişin toplamı yeter.</div><div class="canli" id="fc${i}"></div>
+    ${duzelt ? '' : gelen.map((m) => `<div class="satir geldi-satir"><span class="esnek"><b>${esc(m.urun)}</b><span class="soluk">${esc([m.marka, [adetFmt(m.hazir), m.birim].filter(Boolean).join(' ') + (Number(m.hazir) !== Number(m.miktar) ? ` geldi, ${mik(m)} istenmişti` : ' geldi')].filter(Boolean).join(' · '))}</span></span><span class="n sag">${m.gerceklesen == null ? '<span class="gec">Tutar yok</span>' : Number(m.gerceklesen) === 0 && fisler.length ? '<span class="soluk">Toplamda</span>' : tutarHtml(m)}</span></div>`).join('')}
+    ${duzelt ? '' : fisler.map((f) => `<div class="satir geldi-satir"><span class="esnek"><b>Toplam olarak yazılan</b>${f.notlar ? `<span class="soluk">${esc(f.notlar)}</span>` : ''}</span><span class="n sag"><b>${tutarHtml(f)}</b></span></div>`).join('')}
+    ${giris.length ? `<div class="gelen gelen-baslik" aria-hidden="true"><span></span><span>Ürün</span><span>Gelen</span><span>Toplam tutar</span><span>Para</span></div>${giris.map(satir).join('')}
+      <div class="gelen-alt"><div class="ft"><label for="ft${i}" id="ftl${i}">Fiş toplamı</label><input id="ft${i}" inputmode="decimal" autocomplete="off" value="${esc(sayiYaz(fisOn.tutar))}"></div>
+        <div class="fd"><label for="fd${i}">Para</label>${paraSec(`id="fd${i}"`, fisOn.doviz, 'Toplamın para birimi')}</div>
+        <div class="fg"><label for="fg${i}">Geldiği gün</label><input id="fg${i}" type="date" value="${bugun()}"></div></div>
+      <div class="soluk" style="margin-top:6px" id="fi${i}"></div><div class="canli" id="fc${i}"></div>
       <div class="dugmeler"><button type="button" class="btn" data-geldi>${duzelt ? 'Kaydet' : 'Geldi olarak kaydet'}</button>${duzelt ? '' : '<button type="button" class="btn ikincil" data-geldi="ode">Geldi, ödemesini de gir</button>'}</div>` : ''}</div></section>`;
 }
 
 function grupBagla(a, t, satirlar, i, yenile, duzeltAc) {
-  const k = $(`[data-grup="${i}"]`), l = satirlar.filter((m) => m.sistem !== 'fis'), fis = satirlar.find((m) => m.sistem === 'fis');
+  const k = $(`[data-grup="${i}"]`), l = satirlar.filter((m) => m.sistem !== 'fis'), fisler = satirlar.filter((m) => m.sistem === 'fis');
   $('[data-duzelt]', k)?.addEventListener('click', duzeltAc);
   if (!$('[data-geldi]', k)) return;
-  const doviz = () => $('#fd' + i).value, gun = () => $('#fg' + i).value || bugun();
-  const eur = (n) => (n == null ? null : gunEUR(n, doviz(), gun()));
+  const gun = () => $('#fg' + i).value || bugun(), eur = (n, d) => (n == null ? null : gunEUR(n, d, gun()));
+  const giris = l.filter((m) => $(`[data-gel="${m.id}"]`, k)), duzeltme = giris.some((m) => m.hazir != null);
+  const oku = () => giris.map((m) => ({ m, var: $(`[data-gel="${m.id}"]`, k).checked, miktar: sayiOku($(`[data-gmik="${m.id}"]`, k).value) ?? m.miktar, tutar: sayiOku($(`[data-gtut="${m.id}"]`, k).value), doviz: $(`[data-gpar="${m.id}"]`, k).value }));
+  const kalanOku = () => [sayiOku($('#ft' + i).value), $('#fd' + i).value];
+  const parcalar = () => parcaTopla([...oku().filter((x) => x.var).map((x) => [x.tutar, x.doviz]), kalanOku()]);
   const canli = () => {
-    const f = sayiOku($('#ft' + i).value), e = eur(f), ku = gunKur(gun());
-    $('#fc' + i).textContent = f && doviz() === 'TRY' ? (e == null ? 'Bu günün kuru bulunamadı; tutarı euro olarak yaz.' : `${dv(e)} eder (${tTarih(ku.gun)} satış kuru ${kurYaz(ku.EUR)})`) : '';
+    const yazili = oku().some((x) => x.var && x.tutar), p = parcalar(), e = p.map((x) => eur(x.tutar, x.doviz)), ku = gunKur(gun());
+    $('#ftl' + i).textContent = yazili ? 'Kalanların toplamı' : 'Fiş toplamı';
+    $('#fi' + i).textContent = yazili ? 'Tutarını yazmadığın ürün kaldıysa toplamlarını buraya yaz.' : 'Ürün ürün yazmak istemezsen yalnız fişin toplamını yaz.';
+    $('#fc' + i).textContent = !p.length || (p.length === 1 && p[0].doviz === 'EUR') ? '' : e.some((x) => x == null) ? 'Bu günün kuru bulunamadı; tutarı euro olarak yaz.'
+      : `${p.map((x) => dv(x.tutar, x.doviz)).join(' + ')} = ${dv(topla(e))} (${tTarih(ku.gun)} satış kuru)`;
   };
-  $$('input, select', k).forEach((el) => el.addEventListener('input', canli));
-  // Tutar ya da miktar yazınca o kalem kendiliğinden işaretlensin
-  $$('[data-gtut]', k).forEach((el) => el.addEventListener('input', () => { if (el.value.trim()) $(`[data-gel="${el.dataset.gtut}"]`, k).checked = true; }));
-  $('[data-hepsi]', k)?.addEventListener('click', () => $$('[data-gel]', k).forEach((c) => (c.checked = true)));
-  $$('[data-geldi]', k).forEach((b) => (b.onclick = async () => {
-    const secili = l.filter((m) => $(`[data-gel="${m.id}"]`, k)?.checked), acilan = l.filter((m) => m.hazir != null && $(`[data-gel="${m.id}"]`, k) && !$(`[data-gel="${m.id}"]`, k).checked);
-    if (!secili.length && !acilan.length) return bildir('Gelen kalemleri işaretle', true);
-    const fisTop = sayiOku($('#ft' + i).value), yaz = [];
-    let kalemTop = 0;
-    for (const m of secili) {
-      const miktar = sayiOku($(`[data-gmik="${m.id}"]`, k).value) ?? m.miktar, tutar = sayiOku($(`[data-gtut="${m.id}"]`, k).value);
-      if (!(miktar > 0)) return bildir(`Gelen miktarı yaz: ${m.urun}`, true);
-      kalemTop += tutar || 0;
-      yaz.push([m, { hazir: miktar, gerceklesen: tutar != null ? eur(tutar) : fisTop ? 0 : null }]);
+  k.addEventListener('input', (e) => {
+    const v = e.target;
+    if (v.dataset.gtut && v.value.trim()) $(`[data-gel="${v.dataset.gtut}"]`, k).checked = true; // tutar yazılan kalem gelmiştir
+    // Para birimi değişince altındaki boş satırlar da aynı birime geçer
+    if (v.dataset.gpar) {
+      let sonra = false;
+      for (const m of giris) { if (sonra && !$(`[data-gtut="${m.id}"]`, k).value.trim()) $(`[data-gpar="${m.id}"]`, k).value = v.value; if (String(m.id) === v.dataset.gpar) sonra = true; }
+      if (!$('#ft' + i).value.trim()) $('#fd' + i).value = v.value;
     }
-    if (fisTop && kalemTop > fisTop + 0.01) return bildir('Kalem tutarları fiş toplamından fazla', true);
-    if ((fisTop || kalemTop) && eur(fisTop || kalemTop) == null) return bildir('Bu günün kuru bulunamadı; tutarı euro olarak yaz', true);
-    // Fişin kalemlere yazılmayan kısmı ayrı satırda durur
-    const duzeltme = !!$$('[data-gel]', k).find((c) => l.find((m) => m.id === Number(c.dataset.gel)).hazir != null);
-    const fisYeni = fisTop && fisTop - kalemTop > 0.004 ? eur(yuv(fisTop - kalemTop)) : 0;
-    const fisTutar = yuv(fisYeni + (duzeltme ? 0 : Number(fis?.gerceklesen) || 0));
-    const fisNot = [duzeltme ? '' : fis?.notlar, fisTop && doviz() === 'TRY' ? `${tTarih(gun())} fişi ${dv(fisTop, 'TRY')}, kur ${kurYaz(gunKur(gun()).EUR)}` : ''].filter(Boolean).join(' · ');
+    canli();
+  });
+  canli();
+  $('[data-hepsi]', k)?.addEventListener('click', () => { $$('[data-gel]', k).forEach((c) => (c.checked = true)); canli(); });
+  $$('[data-geldi]', k).forEach((b) => (b.onclick = async () => {
+    const hepsi = oku(), secili = hepsi.filter((x) => x.var), acilan = hepsi.filter((x) => !x.var && x.m.hazir != null);
+    if (!secili.length && !acilan.length) return bildir('Gelen kalemleri işaretle', true);
+    const eksik = secili.find((x) => !(x.miktar > 0));
+    if (eksik) return bildir(`Gelen miktarı yaz: ${eksik.m.urun}`, true);
+    const [kalan, kalanDoviz] = kalanOku(), odenecek = parcalar();
+    if (odenecek.some((x) => eur(x.tutar, x.doviz) == null)) return bildir('Bu günün kuru bulunamadı; tutarı euro olarak yaz', true);
+    const yaz = [];
+    for (const { m, miktar, tutar, doviz } of secili) {
+      const [n0, d0] = kendiTutari(m), ayni = m.hazir != null && n0 === tutar && (tutar == null || d0 === doviz);
+      if (ayni && tutar != null) { if (Number(m.hazir) !== miktar) yaz.push([m.id, { hazir: miktar }]); continue; } // tutarı değişmeyenin euro karşılığı da değişmez
+      yaz.push([m.id, { hazir: miktar, gerceklesen: tutar != null ? eur(tutar, doviz) : kalan ? 0 : null, odenen: tutar, doviz: tutar != null ? doviz : 'EUR' }]);
+    }
+    const eskiFis = parcaTopla(fisler.map(kendiTutari)), fisAyni = duzeltme && eskiFis.length === 1 && eskiFis[0].tutar === kalan && eskiFis[0].doviz === kalanDoviz;
     b.disabled = true;
     try {
       const T = () => sb.from('maliyet_kalemleri');
       const ayni = new Map(); // aynı değerleri alan kalemler tek istekte yazılır
-      for (const [m, y] of yaz) { const k = JSON.stringify(y); if (!ayni.has(k)) ayni.set(k, [y, []]); ayni.get(k)[1].push(m.id); }
+      for (const [id, y] of yaz) { const x = JSON.stringify(y); if (!ayni.has(x)) ayni.set(x, [y, []]); ayni.get(x)[1].push(id); }
       const is = [...ayni.values()].map(([y, ids]) => T().update(y).in('id', ids));
-      if (acilan.length) is.push(T().update({ hazir: null, gerceklesen: null }).in('id', acilan.map((m) => m.id)));
-      if (fis && fisTutar) is.push(T().update({ gerceklesen: fisTutar, notlar: fisNot }).eq('id', fis.id));
-      else if (fis && duzeltme) is.push(T().delete().eq('id', fis.id));
-      else if (!fis && fisTutar) is.push(T().insert({ kapsam: 'satinalma', siparis_id: a.tekne, model: '', kod: a.kod, sistem: 'fis', bolum: l[0].bolum, urun: 'Fiş toplamı', tedarikci: l[0].tedarikci, miktar: 1, birim: 'fiş', hazir: 1, gerceklesen: fisTutar, doviz: 'EUR', odeme_gunu: a.vade, notlar: fisNot, sira: 900 + i }));
+      if (acilan.length) is.push(T().update({ hazir: null, gerceklesen: null, odenen: null, doviz: 'EUR' }).in('id', acilan.map((x) => x.m.id)));
+      if (duzeltme && fisler.length && !fisAyni) is.push(T().delete().in('id', fisler.map((f) => f.id)));
+      if (kalan && !fisAyni) is.push(T().insert({ kapsam: 'satinalma', siparis_id: a.tekne, model: '', kod: a.kod, sistem: 'fis', bolum: l[0].bolum, urun: 'Fiş toplamı', tedarikci: l[0].tedarikci, miktar: 1, birim: 'fiş', hazir: 1,
+        gerceklesen: eur(kalan, kalanDoviz), odenen: kalan, doviz: kalanDoviz, odeme_gunu: a.vade, notlar: `${tTarih(gun())} fişi${kalanDoviz === 'TRY' ? `, kur ${kurYaz(gunKur(gun()).EUR)}` : ''}`, sira: 900 + i }));
       (await Promise.all(is)).forEach((r) => hataVarsa(r.error));
       bildir('Kaydedildi');
-      const top = fisTop || kalemTop, d = doviz(), g = gun();
+      const g = gun();
       await yenile();
-      if (b.dataset.geldi === 'ode') odeme(yenile, { ...odemeOn(a, t, top || null, top ? d : 'TRY'), tarih: g });
+      if (b.dataset.geldi === 'ode') siparisOdemesi(V.alim.find((x) => x.kod === a.kod) || a, t, odenecek, yenile, g);
     } catch { b.disabled = false; }
   }));
 }

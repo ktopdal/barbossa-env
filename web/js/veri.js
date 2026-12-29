@@ -134,6 +134,7 @@ export async function yukle() {
 //                ('fis' = kalemlere bölünmeyen fiş toplamı; o kalemlerin gerceklesen'i 0'dır)
 //   plan_birim   beklenen € birim fiyat              plan_toplam  beklenen € toplam
 //   hazir        gelen miktar (boş = gelmedi)        gerceklesen  gelen malın € tutarı
+//   odenen+doviz gelen malın kendi para birimiyle tutarı (12.450 TL, 50 $); boşsa yalnız euro biliniyor
 //   odeme_gunu   kalan ödemenin günü                 notlar       ilk satırda satınalmacıya not
 // Ödenen tutar ayrıca saklanmaz; notunda sipariş numarası geçen kasa çıkışlarından hesaplanır.
 export const sipKodlari = (metin) => (metin || '').match(/S\d{6}-\d+/g) || [];

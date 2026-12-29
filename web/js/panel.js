@@ -39,7 +39,8 @@ export function kurSatiri() {
   if (!e) return 'Euro kuru alınamadı';
   return ayar('kur_eur') ? `1 € = ${kurYaz(e)} TL, Ayarlar'da yazılı kur` : `1 € = ${kurYaz(e)} TL, Merkez Bankası satış${k && k.gun !== V.h.today ? ', ' + gunAy(k.gun) : ''}`;
 }
-const kasaAlt = () => ['TRY', 'EUR', 'USD'].filter((d) => Math.abs(V.h.kasa[d] || 0) >= 0.01 || (d === 'TRY' && !V.h.kasa.EUR && !V.h.kasa.USD)).map((d) => dv(V.h.kasa[d] || 0, d)).join(' + ');
+const kasaAlt = () => ['TRY', 'EUR', 'USD'].filter((d) => Math.abs(V.h.kasa[d] || 0) >= 0.01 || (d === 'TRY' && !V.h.kasa.EUR && !V.h.kasa.USD))
+  .map((d, i) => { const n = V.h.kasa[d] || 0; return `${i ? (n < 0 ? ' − ' : ' + ') : n < 0 ? '−' : ''}${dv(Math.abs(n), d)}`; }).join('');
 
 // ------------------------------------------------------------------ para yetiyor mu
 function durumKutusu() {

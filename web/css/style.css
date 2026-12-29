@@ -267,8 +267,24 @@ table.genis tr.bu-hafta td { background: #E7F0F6; }
 .sip-baslik { display: grid; grid-template-columns: minmax(0, 1fr) 76px 96px 36px; gap: 8px; color: var(--soluk); font-size: 13px; padding-top: 6px; }
 .sip-baslik span { text-align: right; }
 .sip-baslik span:first-child { text-align: left; }
-.gelen { display: grid; grid-template-columns: 24px minmax(0, 1fr) 110px 100px; gap: 6px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--cizgi-acik); }
+.gelen { display: grid; grid-template-columns: 24px minmax(0, 1fr) 84px 124px 76px; gap: 6px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--cizgi-acik); }
 .gelen input:not([type=checkbox]) { min-height: 42px; padding: 6px 9px; text-align: right; }
+.gelen > label { margin: 0; font-weight: 500; }
+.gelen > label .soluk { display: block; font-weight: 400; }
+.gelen select, .gelen-alt select, .odeme-satir select { min-height: 42px; padding: 6px 28px 6px 10px; background-position: right 10px center; }
+.gelen-baslik { color: var(--soluk); font-size: 13px; padding: 10px 0 6px; }
+.gelen-baslik span:nth-child(3), .gelen-baslik span:nth-child(4) { text-align: right; }
+.gelen-alt { display: grid; grid-template-columns: minmax(0, 1.5fr) 90px minmax(0, 1fr); gap: 0 10px; }
+.gelen-alt select { min-height: 46px; }
+.geldi-satir { min-height: 50px; padding: 6px 0; border-bottom: 1px solid var(--cizgi-acik); }
+.geldi-satir:last-child { border-bottom: 0; }
+.geldi-satir b { font-weight: 500; }
+.geldi-satir .soluk { display: block; font-weight: 400; }
+.odeme-satir { display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1.2fr) 28px; gap: 8px; margin-bottom: 8px; align-items: center; }
+.odeme-satir input { text-align: right; }
+.odeme-satir select { min-height: 46px; }
+.odeme-satir .kaldir { width: 28px; padding: 0; height: 44px; border: 0; background: none; color: var(--soluk); font-size: 22px; line-height: 1; border-radius: 8px; }
+.odeme-satir .kaldir:hover { background: #FBEDEB; color: var(--kirmizi); }
 .sip-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 0 4px; }
 .sip-alt .esnek { flex: 1 1 200px; }
 #sip-bar { display: none; }
@@ -359,9 +375,12 @@ body.giriste main { max-width: none; }
   #sip-bar .btn { min-height: 54px; font-size: 17px; }
   .siparis-sayfa { padding-bottom: 70px; }
   .sip-satir, .sip-baslik { grid-template-columns: minmax(0, 1fr) 64px 84px 34px; }
-  .gelen { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); }
+  .gelen { grid-template-columns: 24px minmax(0, .8fr) minmax(0, 1.2fr) 76px; }
   .gelen > label { grid-column: 2 / -1; }
   .gelen > input[data-gmik] { grid-column: 2; }
+  .gelen-baslik { display: none; }
+  .gelen-alt { grid-template-columns: minmax(0, 1fr) 90px; }
+  .gelen-alt .fg { grid-column: 1 / -1; }
 }
 @media (min-width: 640px) and (max-width: 959px) { #govde { padding-left: 24px; padding-right: 24px; } .iki > * { flex-basis: 340px; } }
 @media print { #yan, #alt, #eylem, #geri { display: none !important; } body.girisli #govde { margin: 0; } }

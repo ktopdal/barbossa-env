@@ -125,6 +125,48 @@ export function hareketFormu(h, sonra) {
     },
   });
 }
+// Tek seferde birden çok para birimiyle ödeme: her satır kasaya ayrı çıkış olarak işlenir
+export function parcaliOdeme({ kime = '', parcalar = [], gun, alt = '', borc = 0, sabit = {} }, sonra) {
+  const satirHtml = (x = {}) => `<div class="odeme-satir"><input data-pt inputmode="decimal" autocomplete="off" placeholder="Tutar" aria-label="Tutar" value="${esc(sayiYaz(x.tutar))}"><select data-pd aria-label="Para birimi">${DOVIZLER.map((d) => `<option value="${d}" ${d === (x.doviz || 'TRY') ? 'selected' : ''}>${SIMGE[d]}</option>`).join('')}</select>
+    <select data-pk aria-label="Nereden ödendi">${[['', 'Nereden?'], ['Banka', 'Banka'], ['Nakit', 'Nakit'], ['Kredi kartı', 'Kredi kartı'], ['Çek', 'Çek']].map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select><button type="button" class="kaldir" data-px aria-label="Bu satırı çıkar">×</button></div>`;
+  modal(`<h2>Ödeme</h2><p class="soluk" style="margin:0">${esc(alt)}</p>
+    <div id="po-liste" style="margin-top:14px">${(parcalar.length ? parcalar : [{}]).map(satirHtml).join('')}</div>
+    <button type="button" class="metin-btn" id="po-ekle">Başka para birimiyle de ödendi, satır ekle</button>
+    <div class="ikili-alan"><div><label for="po-kime" style="margin-top:6px">Kime</label><input id="po-kime" autocomplete="off" value="${esc(kime)}"></div><div><label for="po-gun" style="margin-top:6px">Tarih</label><input id="po-gun" type="date" value="${esc(gun || bugun())}"></div></div>
+    <div class="canli" id="po-canli"></div>
+    <div class="dugmeler"><button class="btn" id="po-kaydet">Kaydet</button><button class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => {
+    const g = () => $('#po-gun', m).value || bugun();
+    const oku = () => $$('.odeme-satir', m).map((r) => ({ el: $('[data-pt]', r), yazi: $('[data-pt]', r).value.trim(), tutar: sayiOku($('[data-pt]', r).value), doviz: $('[data-pd]', r).value, kanal: $('[data-pk]', r).value })).filter((x) => x.yazi);
+    const canli = () => {
+      const l = oku().filter((x) => x.tutar > 0), e = l.map((x) => gunEUR(x.tutar, x.doviz, g())), ku = gunKur(g());
+      $$('[data-px]', m).forEach((b) => (b.hidden = $$('.odeme-satir', m).length < 2));
+      if (!l.length) { $('#po-canli', m).textContent = ''; return; }
+      if (e.some((x) => x == null)) { $('#po-canli', m).textContent = 'Bu günün kuru bulunamadı.'; return; }
+      const top = e.reduce((x, y) => x + y, 0), kalan = Math.round((borc - top) * 100) / 100;
+      $('#po-canli', m).textContent = `${l.map((x) => dv(x.tutar, x.doviz)).join(' + ')}${l.length > 1 || l[0].doviz !== 'EUR' ? ` = ${dv(top)} (${tTarih(ku.gun)} satış kuru)` : ''}${borc ? (kalan > Math.max(1, borc * 0.02) ? `. ${dv(kalan)} borç kalır.` : '. Kalan borç sıfırlanır.') : ''}`;
+    };
+    m.addEventListener('input', canli);
+    $('#po-liste', m).onclick = (e) => { const b = e.target.closest('[data-px]'); if (b) { b.closest('.odeme-satir').remove(); canli(); } };
+    $('#po-ekle', m).onclick = () => {
+      const var_ = new Set($$('[data-pd]', m).map((x) => x.value));
+      $('#po-liste', m).insertAdjacentHTML('beforeend', satirHtml({ doviz: DOVIZLER.find((d) => !var_.has(d)) || 'TRY' }));
+      $('.odeme-satir:last-child [data-pt]', m).focus(); canli();
+    };
+    $('#po-kaydet', m).onclick = async (e) => {
+      const l = oku();
+      if (!l.length) return bildir('Ödenen tutarı yaz', true);
+      const hatali = l.find((x) => !(x.tutar > 0));
+      if (hatali) { bildir('Tutarı sayı olarak yaz', true); hatali.el.focus(); return; }
+      e.target.disabled = true;
+      try {
+        hataVarsa((await sb.from('nakit_hareketleri').insert(l.map((x) => ({ ...sabit, tarih: g(), yon: 'cikis', karsi_taraf: $('#po-kime', m).value.trim(), tutar: x.tutar, doviz: x.doviz, kanal: x.kanal,
+          sozlesme_dovizinde: x.doviz === 'EUR' ? null : gunEUR(x.tutar, x.doviz, g()), tl_karsiligi: x.doviz === 'TRY' ? x.tutar : null })))).error);
+        kapat(); bildir(l.length > 1 ? `${l.length} ödeme kaydedildi` : 'Ödeme kaydedildi'); sonra();
+      } catch { e.target.disabled = false; }
+    };
+    canli();
+  });
+}
 export const paraGirisi = (sonra, ek = {}) => hareketFormu({ tarih: bugun(), yon: 'giris', kategori: 'Sipariş tahsilatı', doviz: 'TRY', kanal: 'Banka', ...ek }, sonra);
 export const odeme = (sonra, ek = {}) => hareketFormu({ tarih: bugun(), yon: 'cikis', kategori: 'Genel gider', doviz: 'TRY', ...ek }, sonra);
 
