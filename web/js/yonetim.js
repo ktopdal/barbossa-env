@@ -18,8 +18,9 @@ export async function gorAyarlar() {
     <section class="kart"><h2>Yedek</h2><p style="margin:0 0 4px">Bütün kayıtlar tek Excel dosyasına iner: tekneler, para, plan, siparişler, malzeme listeleri.</p>
       <div class="soluk" id="yedek-son">${yedek ? `Son yedek ${gunAy(yedek.slice(0, 10), true)}, ${yedek.slice(11)}` : 'Henüz yedek alınmadı.'}</div>
       <div class="dugmeler"><button type="button" class="btn" id="yedek">Yedek indir</button></div></section>
-    <section class="kart"><h2>Satınalmacı</h2><label for="tel" style="margin-top:8px">WhatsApp numarası</label><input id="tel" type="tel" inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(ayar('satinalmaci_tel') || '')}" style="max-width:320px">
-      <div class="soluk">Yazılırsa sipariş mesajı doğrudan bu kişiye açılır. Boşsa WhatsApp kime göndereceğini sorar.</div>
+    <section class="kart"><h2>Satınalmacı</h2><div class="ikili-alan"><div><label for="tel" style="margin-top:8px">WhatsApp numarası</label><input id="tel" type="tel" inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(ayar('satinalmaci_tel') || '')}"></div>
+        <div><label for="eposta" style="margin-top:8px">E-posta adresi</label><input id="eposta" type="email" inputmode="email" autocapitalize="none" autocorrect="off" value="${esc(ayar('satinalmaci_eposta') || '')}"></div></div>
+      <div class="soluk" style="margin-top:6px">Yazılırsa sipariş mesajı doğrudan bu kişiye açılır. Boşsa kime göndereceğini sen seçersin.</div>
       <div class="dugmeler"><button type="button" class="btn ikincil" id="tel-kaydet">Kaydet</button></div></section>
     <div class="liste"><button type="button" class="kalem" id="sifrem" style="width:100%;border:0;background:none;text-align:left"><span class="esnek"><span class="ad">Şifremi değiştir</span><span class="soluk" style="display:block">Bütün cihazlarda yeni şifren geçerli olur</span></span></button>${git('#/kurulum', 'Telefona kurulum', 'Ana ekrana ekleme ve bildirimler')}${git('#/nakit/ayar', 'Para hesabı', 'Kasa başlangıcı, plan kuru, plan süresi')}
       ${git('#/yonetim', 'Kullanıcılar ve ürün grupları', 'Hesap açma, şifre, yetki')}${git('#/talepler', 'Usta talepleri', 'Ustalara hesap açılırsa istekleri burada toplanır')}</div>`;
@@ -32,9 +33,10 @@ export async function gorAyarlar() {
     bildir('Şifren değişti');
   });
   $('#tel-kaydet').onclick = async () => {
-    const t = $('#tel').value.trim();
+    const t = $('#tel').value.trim(), p = $('#eposta').value.trim();
     if (t && t.replace(/\D/g, '').length < 10) return bildir('Numara eksik görünüyor', true);
-    await ayarYaz('satinalmaci_tel', t); bildir('Kaydedildi');
+    if (p && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)) return bildir('E-posta adresi eksik görünüyor', true);
+    await ayarYaz('satinalmaci_tel', t); await ayarYaz('satinalmaci_eposta', p); bildir('Kaydedildi');
   };
 }
 

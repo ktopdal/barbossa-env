@@ -10,6 +10,8 @@ Telefona kurulan (PWA) tekne üretim, satınalma ve para takibi. Adres: env.barb
 | `web/js/veri.js` | Para ve tekne verileri, bütün hesaplar. Ekranlar yalnız buradan okur |
 | `web/js/formlar.js` | Kayıt pencereleri (para girişi, ödeme, plan, tekne, maliyet) |
 | `web/js/panel.js`, `tekne.js`, `satinalma.js`, `nakit.js`, `malzeme.js` | Ekranlar |
+| `web/js/siparisdosya.js` | Satınalmacıya giden metin, PDF, Excel ve CSV (hiçbirinde fiyat yazmaz) |
+| `web/js/pdf.js`, `excel.js` | Kütüphanesiz PDF ve .xlsx yazıcı |
 | `web/js/yedek.js` | Bütün kayıtları tek Excel dosyasına indirir |
 | `supabase/migrations/` | Veritabanı şeması, roller ve satır güvenliği (RLS) kuralları |
 | `supabase/seed.sql` | Eski başlangıç verisi (repoda yok). Güncel liste V31 "Sky 11 Envanter" sayfasından aktarıldı (28.12.2026) |

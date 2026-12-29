@@ -117,7 +117,7 @@ function eksikHtml(tekneler) {
   if (tutmayan.length) l.push([`#/tekne/${tutmayan[0].s.id}`, 'Sözleşme ile alınan ve kalan birbirini tutmuyor', ad(tutmayan)]);
   const fiyatsiz = V.alim.filter((a) => ['geldi', 'kismi'].includes(a.durum) && a.satirlar.some((m) => m.hazir != null && m.gerceklesen == null));
   if (fiyatsiz.length) l.push([`#/satinalma/${fiyatsiz[0].kod}`, 'Gelen malın tutarı', esc(fiyatsiz.map((a) => a.kod).join(', '))]);
-  if (!ayar('satinalmaci_tel')) l.push(['#/ayarlar', 'Satınalmacının WhatsApp numarası', 'Yazınca sipariş doğrudan ona açılır.']);
+  if (!ayar('satinalmaci_tel') && !ayar('satinalmaci_eposta')) l.push(['#/ayarlar', 'Satınalmacının WhatsApp numarası ya da e-postası', 'Yazınca sipariş doğrudan ona açılır.']);
   const yedek = ayar('son_yedek');
   if (!yedek || yedek.slice(0, 10) < gunEkle(V.h.today, -7)) l.push(['#/ayarlar', yedek ? 'Yeni yedek' : 'İlk yedek', yedek ? `Son yedek ${gunAy(yedek.slice(0, 10))}.` : 'Bütün kayıtlar tek Excel dosyasına iner.']);
   if (!l.length) return '<div class="kutu dolgu">Eksik bilgi yok.</div>';

@@ -1,5 +1,5 @@
 // Barbossa ERP - satınalma: siparişi yaz, satınalmacıya gönder, geleni işle, ödemesini gir
-import { sb, D, $, $$, icerik, esc, adetFmt, baslik, bekci, gezinti, bildir, hataVarsa, modal, sayiOku, sayiYaz, trKucuk } from './ortak.js';
+import { sb, D, $, $$, icerik, esc, adetFmt, baslik, bekci, gezinti, bildir, hataVarsa, modal, sayiOku, sayiYaz, trKucuk, indir } from './ortak.js';
 import { V, yukle, ekKalem, bugun, gunAy, tTarih, dv, eurDeger, gunEUR, gunKur, kurYaz, topla, sipAd, sipKodlari, kalemAnahtar, sonFiyatlar, ayar } from './veri.js';
 import { formModal, odeme, hareketSatir, baglaSatirlar } from './formlar.js';
 
@@ -47,7 +47,7 @@ const sakla = () => { try { localStorage.setItem(YEREL, JSON.stringify(yerel)); 
 // ------------------------------------------------------------------ sipariş yaz
 export async function gorSiparisYaz(q) {
   const gecerli = bekci(), p = new URLSearchParams(q || ''), kod = p.get('kod');
-  baslik(kod ? 'Siparişi düzenle' : 'Yeni sipariş', { geri: !!kod, alt: kod ? esc(kod) : 'Kalemleri seç, satınalmacına tek mesajla gönder.', eylem: '<a class="btn ikincil" href="#/satinalma/siparisler">Verilen siparişler</a>' });
+  baslik(kod ? 'Siparişi düzenle' : 'Yeni sipariş', { geri: !!kod, alt: kod ? esc(kod) : 'Kalemleri seç, satınalmacına WhatsApp ya da e-postayla gönder.', eylem: '<a class="btn ikincil" href="#/satinalma/siparisler">Verilen siparişler</a>' });
   await yukle();
   if (!gecerli()) return;
   let E;
@@ -136,7 +136,7 @@ export async function gorSiparisYaz(q) {
           ${x.geldi ? '<span></span>' : `<button type="button" class="kaldir" data-kal="${i}" aria-label="${esc(x.urun)} çıkar">×</button>`}</div>`).join('')}</div>`).join('')}
       <div class="satir" id="sip-toplam" style="margin-top:12px"></div>
       <label for="sip-not">Satınalmacıya not</label><textarea id="sip-not" rows="2" placeholder="Örnek: Bu markayı bulamazsan önce bana sor">${esc(E.not)}</textarea>
-      <div class="dugmeler"><button type="button" class="btn" id="gonder">${E.kod && !E.taslak ? 'Kaydet' : 'WhatsApp ile gönder'}</button>${!E.kod || E.taslak ? '<button type="button" class="btn ikincil" id="taslak">Taslak kaydet</button>' : ''}
+      <div class="dugmeler"><button type="button" class="btn" id="gonder">${E.kod && !E.taslak ? 'Kaydet' : 'Kaydet ve gönder'}</button>${!E.kod || E.taslak ? '<button type="button" class="btn ikincil" id="taslak">Taslak kaydet</button>' : ''}
         ${E.kod ? '' : '<button type="button" class="metin-btn" id="temizle">Temizle</button>'}</div>
       <p class="soluk" style="margin:14px 0 0">Mal gelince "Geldi" dersin. Ödeme kasaya, tutar ${E.tekne ? 'bu teknenin' : 'ortak giderin'} maliyetine işlenir.</p>`;
     toplam();
@@ -171,8 +171,8 @@ export async function gorSiparisYaz(q) {
       const yeniKod = await siparisKaydet(E, taslak);
       if (!E.kod) { delete yerel.yeni[E.tekne]; sakla(); }
       if (taslak) { bildir('Taslak kaydedildi'); location.hash = '#/satinalma/siparisler'; return; }
-      const acildi = gonderilsin && whatsappAc({ kod: yeniKod, tekne: E.tekne, tarih: bugun(), not: E.not.trim(), satirlar: E.satirlar.map((x) => ({ ...x, marka: x.ayr, sistem: x.a })) });
-      bildir(gonderilsin && !acildi ? 'Sipariş kaydedildi. Göndermek için WhatsApp düğmesine bas.' : 'Sipariş kaydedildi');
+      if (gonderilsin) gonderilecek = yeniKod;
+      bildir('Sipariş kaydedildi');
       location.hash = `#/satinalma/${yeniKod}`;
     } catch { dugme.disabled = false; }
   };
@@ -206,28 +206,53 @@ async function siparisKaydet(E, taslak) {
   return kod;
 }
 
-// ------------------------------------------------------------------ WhatsApp
+// ------------------------------------------------------------------ siparişi gönder: WhatsApp ya da e-posta; metin, PDF, Excel, CSV
 const gruplu = (a) => {
   const g = new Map();
   for (const m of a.satirlar) { const t = m.tedarikci || PIYASA; if (!g.has(t)) g.set(t, []); g.get(t).push(m); }
   return [...g].sort((x, y) => (x[0] === PIYASA) - (y[0] === PIYASA));
 };
-function siparisMetni(a) {
-  let n = 0;
-  return [`*BARBOSSA SİPARİŞ ${a.kod}*`, `${tekneAdi(a.tekne)} için, ${tTarih(a.tarih)}`, '',
-    ...gruplu(a).flatMap(([t, l]) => [`*${t}*`, ...l.filter((m) => m.sistem !== 'fis').map((m) => `${++n}. ${m.urun}${m.marka ? ` (${m.marka})` : ''}: ${mik(m)}`), '']),
-    a.not ? `*Not:* ${a.not}` : ''].join('\n').trim();
-}
 const telDuzelt = (t) => { const s = String(t || '').replace(/\D/g, '').replace(/^00/, ''); return s.startsWith('0') ? '9' + s : s.length === 10 && s[0] === '5' ? '90' + s : s; };
-const whatsappAdres = (a) => `https://wa.me/${telDuzelt(ayar('satinalmaci_tel'))}?text=${encodeURIComponent(siparisMetni(a))}`;
-function whatsappAc(a) {
-  const w = window.open(whatsappAdres(a), '_blank'); // engellenirse sipariş sayfasındaki düğme kalır
-  if (w) w.opener = null;
-  return !!w;
-}
-async function kopyala(metin) {
-  try { await navigator.clipboard.writeText(metin); bildir('Metin kopyalandı'); }
+async function kopyala(metin, mesaj = 'Metin kopyalandı') {
+  try { await navigator.clipboard.writeText(metin); bildir(mesaj); }
   catch { modal(`<h2>Sipariş metni</h2><textarea rows="14" readonly>${esc(metin)}</textarea><div class="dugmeler"><button class="btn ikincil" data-kapat>Kapat</button></div>`, (m) => $('textarea', m).select()); }
+}
+
+let gonderilecek = null; // kaydedilince sipariş sayfasında gönderme penceresi açılsın
+const DOSYA = [['pdf', 'PDF', 'Excel görünümünde tablo'], ['xlsx', 'Excel', 'Açılıp düzenlenebilir'], ['csv', 'CSV', 'Başka programa aktarmak için']];
+async function gonderPenceresi(a) {
+  const F = await import('./siparisdosya.js'); // metin ve dosyaların hiçbirinde fiyat yok
+  const e = encodeURIComponent, konu = `Sipariş ${a.kod}, ${tekneAdi(a.tekne)}`, telefon = matchMedia('(pointer: coarse)').matches;
+  const tel = telDuzelt(ayar('satinalmaci_tel')), posta = (ayar('satinalmaci_eposta') || '').replace(/[\s<>"?&]/g, '');
+  const metin = F.siparisMetni(a), duzMetin = F.siparisMetni(a, false);
+  // Adrese sığmayacak kadar uzun liste panoya kopyalanır, mesaj boş açılır
+  const yol = (tam, bos, sinir) => (tam.length <= sinir ? [tam, false] : [bos, true]);
+  const wa = yol(telefon && metin.length > 2000 ? `whatsapp://send?${tel ? `phone=${tel}&` : ''}text=${e(metin)}` : `https://wa.me/${tel}?text=${e(metin)}`, tel ? `https://wa.me/${tel}` : 'https://web.whatsapp.com/', telefon ? 1e5 : 7000);
+  const mail = yol(`mailto:${posta}?subject=${e(konu)}&body=${e(duzMetin.replace(/\n/g, '\r\n'))}`, `mailto:${posta}?subject=${e(konu)}`, telefon ? 1e5 : 1900);
+  const gmail = yol(`https://mail.google.com/mail/?view=cm&fs=1&to=${e(posta)}&su=${e(konu)}&body=${e(duzMetin)}`, `https://mail.google.com/mail/?view=cm&fs=1&to=${e(posta)}&su=${e(konu)}`, 7000);
+  const bag = ([h, uzun], ad, sinif, dis) => `<a class="btn ${sinif}" href="${esc(h)}" ${dis ? 'target="_blank" rel="noopener"' : ''} ${uzun ? 'data-uzun' : ''}>${ad}</a>`;
+  modal(`<h2>Siparişi gönder</h2><p class="soluk" style="margin:0">${esc(a.kod)}, ${esc(tekneAdi(a.tekne))}. Mesajda ve dosyalarda fiyat yazmaz.</p>
+    <h3>Mesaj olarak</h3><div class="dugmeler" style="margin-top:0">${bag(wa, 'WhatsApp', '', true)}${bag(mail, 'E-posta', 'ikincil')}${telefon ? '' : bag(gmail, 'Gmail', 'ikincil', true)}<button type="button" class="btn ikincil" id="g-kopya">Kopyala</button></div>
+    <h3>Dosya olarak</h3><div class="liste">${DOSYA.map(([k, ad, not]) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span>
+      <button type="button" class="btn kucuk" data-paylas="${k}" hidden>Paylaş</button><button type="button" class="btn ikincil kucuk" data-indir="${k}" disabled>İndir</button></div>`).join('')}</div>
+    <p class="soluk" id="g-ipucu" style="margin:10px 0 0">Dosyalar hazırlanıyor…</p>
+    <div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Kapat</button></div>`, async (m) => {
+    $('#g-kopya', m).onclick = () => kopyala(duzMetin);
+    $$('[data-uzun]', m).forEach((b) => b.addEventListener('click', () => kopyala(duzMetin, 'Liste uzun olduğu için metin kopyalandı. Açılan mesaja yapıştır.')));
+    // Dosyalar baştan hazırlanır; paylaşma menüsü ancak dokunur dokunmaz açılabiliyor
+    const hazir = {};
+    await Promise.all([['pdf', F.siparisPdf], ['xlsx', F.siparisExcel], ['csv', F.siparisCsv]].map(async ([k, f]) => { try { hazir[k] = await f(a); } catch (x) { console.error(x); } }));
+    const olur = (k) => { try { return !!hazir[k] && !!navigator.share && !!navigator.canShare?.({ files: [hazir[k]] }); } catch { return false; } };
+    for (const [k] of DOSYA) {
+      const p = $(`[data-paylas="${k}"]`, m), i = $(`[data-indir="${k}"]`, m);
+      if (!hazir[k]) { i.textContent = 'Hazırlanamadı'; continue; }
+      p.hidden = !olur(k); i.disabled = false;
+      p.onclick = async () => { try { await navigator.share({ files: [hazir[k]], title: konu }); } catch (x) { if (x.name !== 'AbortError') bildir('Paylaşılamadı. İndir düğmesini kullan.', true); } };
+      i.onclick = () => { indir(hazir[k]); bildir('İndirildi'); };
+    }
+    $('#g-ipucu', m).textContent = !olur('pdf') ? 'Dosyayı indir, sonra yukarıdan açtığın WhatsApp ya da e-posta mesajına ekle.'
+      : `Paylaş deyince WhatsApp'ı ya da e-postayı seçersin, dosya eklenmiş gelir.${olur('xlsx') ? '' : ' Excel bu cihazda doğrudan paylaşılmıyor: İndir, sonra mesaja dosya olarak ekle.'}`;
+  });
 }
 
 // ------------------------------------------------------------------ verilen siparişler
@@ -258,7 +283,8 @@ export async function gorSiparis(kod) {
   if (a.taslak) { location.replace(`#/satinalma?kod=${kod}`); return; }
   const yenile = () => gorSiparis(kod);
   baslik(`${tekneAdi(a.tekne)} siparişi`, { alt: `${gunAy(a.tarih, true)}, ${a.kalemler.length} kalem, ${a.kod} <span class="rozet ${DURUM[a.durum][1]}">${DURUM[a.durum][0]}</span>`,
-    eylem: `<a class="btn ikincil" href="#/satinalma?kod=${kod}">Düzenle</a><a class="btn" href="${esc(whatsappAdres(a))}" target="_blank" rel="noopener">WhatsApp ile gönder</a>` });
+    eylem: `<a class="btn ikincil" href="#/satinalma?kod=${kod}">Düzenle</a><button type="button" class="btn" id="gonder-ac">Gönder</button>` });
+  $('#gonder-ac').onclick = () => gonderPenceresi(a);
   const duzelt = new Set();
   const ciz = () => {
     icerik.innerHTML = `${a.not ? `<div class="ipucu" style="margin-bottom:14px"><b>Not:</b> ${esc(a.not)}</div>` : ''}
@@ -271,7 +297,7 @@ export async function gorSiparis(kod) {
         ${a.kalan >= 0.01 ? `<label for="vade">Kalan ne zaman ödenecek</label><input id="vade" type="date" value="${esc(a.vade || '')}" style="max-width:220px"><div class="soluk">Gün yazılırsa nakit planına girer.</div>` : ''}
         <div class="dugmeler"><button type="button" class="btn" id="ode">Ödeme gir</button></div></div>
         ${a.odemeler.length ? `<div class="liste" style="margin-top:12px">${a.odemeler.map((h) => hareketSatir(h, { teknesiz: true })).join('')}</div>` : ''}</section>
-      <div class="dugmeler"><button type="button" class="btn ikincil" id="kopya">Başka tekne için de yaz</button><button type="button" class="btn ikincil" id="metin">Metni kopyala</button><button type="button" class="btn tehlike" id="sil">Siparişi sil</button></div>`;
+      <div class="dugmeler"><button type="button" class="btn ikincil" id="kopya">Başka tekne için de yaz</button><button type="button" class="btn tehlike" id="sil">Siparişi sil</button></div>`;
     baglaSatirlar(icerik, yenile);
     gruplu(a).forEach(([t, l], i) => grupBagla(a, t, l, i, yenile, () => { duzelt.add(t); ciz(); }));
     $('#ode').onclick = () => odeme(yenile, odemeOn(a, a.tedarikciler.filter((t) => t !== PIYASA).join(', ') || PIYASA, a.kalan || null, 'EUR'));
@@ -279,7 +305,6 @@ export async function gorSiparis(kod) {
       hataVarsa((await sb.from('maliyet_kalemleri').update({ odeme_gunu: e.target.value || null }).eq('kapsam', 'satinalma').eq('kod', kod)).error);
       bildir('Kaydedildi'); yenile();
     });
-    $('#metin').onclick = () => kopyala(siparisMetni(a));
     $('#kopya').onclick = () => tekneyeKopyala(a);
     $('#sil').onclick = async () => {
       if (a.odemeler.length) return bildir('Bu siparişe ödeme girilmiş. Önce ödemeyi sil.', true);
@@ -289,6 +314,7 @@ export async function gorSiparis(kod) {
     };
   };
   ciz();
+  if (gonderilecek === kod) { gonderilecek = null; gonderPenceresi(a); }
 }
 const odemeOn = (a, kime, tutar, doviz) => ({ kategori: 'Malzeme / satınalma', siparis_id: a.tekne, karsi_taraf: kime, tutar, doviz, notlar: `Sipariş ${a.kod}` });
 

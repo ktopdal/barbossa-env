@@ -106,6 +106,14 @@ export function modal(html, hazir) {
   return kapat;
 }
 
+// Dosyayı bilgisayara ya da telefona indirir
+export function indir(dosya) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(dosya); a.download = dosya.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+}
+
 export async function sayfalarYukle() {
   const s = await sb.from('sayfalar').select('*').order('sira').order('id');
   if (!s.error) D.sayfalar = s.data || [];
