@@ -1,6 +1,6 @@
 // Barbossa ERP - kayıt pencereleri: para girişi, ödeme, plan, tekne siparişi, maliyet
 import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, sayiOku, sayiYaz, sade } from './ortak.js';
-import { V, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunKur, harEUR, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
+import { V, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
 import { tedarikciSec } from './tedarikci.js';
 import { duzenliPenceresi } from './duzenli.js';
 
@@ -105,7 +105,7 @@ export function hareketFormu(h, sonra) {
     // Kurdan hesaplanmış karşılık, tutar/tarih değişince yenilenir; elle yazılan korunur
     const eski = h.id && !(h.yon === 'giris' && h.siparis_id) ? gunEUR(h.tutar, h.doviz, h.tarih) : null;
     if (y.doviz === 'EUR') y.sozlesme_dovizinde = null;
-    else if (y.sozlesme_dovizinde == null || (eski != null && Math.abs(y.sozlesme_dovizinde - eski) < 0.005)) y.sozlesme_dovizinde = gunEUR(y.tutar, y.doviz, y.tarih);
+    else if (y.sozlesme_dovizinde == null || (eski != null && Math.abs(y.sozlesme_dovizinde - eski) < 0.005)) y.sozlesme_dovizinde = gunEURKayit(y.tutar, y.doviz, y.tarih);
     const { belge_tur, belge_no, plani_kapat, ...alan } = y;
     // Kira, elektrik gibi bir düzenli ödeme elle yazıldıysa sıradaki günü onunla kapanır
     const dz = duzenliEs(y), kisi = !giris && V.personel.find((p) => sade(p.ad) === sade(y.karsi_taraf));

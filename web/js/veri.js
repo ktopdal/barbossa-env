@@ -89,6 +89,8 @@ export function eurDeger(tutar, doviz, ozel) {
   return ozel || e ? Number(tutar) / Number(ozel || e) : null;
 }
 export const tlDeger = (tutar, doviz, ozel) => { const k = kur(doviz, ozel); return tutar == null || k == null ? null : Number(tutar) * k; };
+// Kayda yazılacak euro karşılığı: o günün kuru henüz yayımlanmadıysa boş bırakılır, kur gelince kendiliğinden doğru hesaplanır
+export const gunEURKayit = (tutar, doviz, iso) => (doviz !== 'EUR' && V.kurlar?.[iso] ? gunEUR(tutar, doviz, iso) : null);
 export const harTL = (h) => (h.tl_karsiligi != null ? Number(h.tl_karsiligi) : tlDeger(h.tutar, h.doviz));
 // Kayıtlı euro karşılığı esastır; yoksa ödeme gününün kuru. Tekne tahsilatında karşılık elle girilir, kurdan türetilmez.
 export const harEUR = (h) => (h.sozlesme_dovizinde != null ? Number(h.sozlesme_dovizinde) : h.doviz === 'EUR' ? Number(h.tutar)

@@ -1,5 +1,5 @@
 """TCMB günlük döviz satış kurlarını web/kurlar-satis.json dosyasına yazar (yayın sırasında çalışır)."""
-import datetime, json, re, sys, time, urllib.request, urllib.error
+import datetime, json, os, re, sys, time, urllib.request, urllib.error
 YAYIN = 'https://env.barbossa.com.tr/kurlar-satis.json'
 BASLANGIC = datetime.date(2026, 12, 1)
 
@@ -11,6 +11,7 @@ try:
     kurlar = json.loads(al(YAYIN))
 except Exception:
     kurlar = {}
+onceki = len(kurlar)
 bugun = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=3)).date()
 g, hata = BASLANGIC, 0
 while g <= bugun:
@@ -34,3 +35,5 @@ json.dump(dict(sorted(kurlar.items())), open('web/kurlar-satis.json', 'w'))
 print(len(kurlar), 'gün; hata', hata, '; son', list(sorted(kurlar.items()))[-2:])
 if not kurlar:
     sys.exit('Hiç kur alınamadı')
+if os.environ.get('GITHUB_OUTPUT'):
+    print(f'yeni={int(len(kurlar) > onceki)}', file=open(os.environ['GITHUB_OUTPUT'], 'a'))

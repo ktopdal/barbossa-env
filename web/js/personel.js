@@ -1,6 +1,6 @@
 // Barbossa ERP - personel: aylık maaş, geçmişten kalan, aldığı para, kalan alacak (yalnızca yönetici)
 import { sb, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, sayiOku, sade, ekDe, excelDugme } from './ortak.js';
-import { V, yukle, bugun, ayAdi, ayEkle, ayYaz, ufukAy, gunAy, dv, eu, topla, eurDeger, gunEUR, kayitYaz, kayitSil, personelOdemesi } from './veri.js';
+import { V, yukle, bugun, ayAdi, ayEkle, ayYaz, ufukAy, gunAy, dv, eu, topla, eurDeger, gunEURKayit, kayitYaz, kayitSil, personelOdemesi } from './veri.js';
 import { formModal, odeme, hareketSatir, baglaSatirlar } from './formlar.js';
 import { listeIndir } from './yedek.js';
 
@@ -137,7 +137,7 @@ export function paraDagit(sonra) {
       if (!v.length) return bildir('En az bir kişiye tutar yaz', true);
       e.target.disabled = true;
       try {
-        hataVarsa((await sb.from('nakit_hareketleri').insert(v.map(({ p, n }) => ({ tarih, yon: 'cikis', kategori: 'Personel', karsi_taraf: p.ad, kanal: $('#pd-kanal', m).value, doviz: 'TRY', tutar: n, tl_karsiligi: n, sozlesme_dovizinde: gunEUR(n, 'TRY', tarih), notlar: '' })))).error);
+        hataVarsa((await sb.from('nakit_hareketleri').insert(v.map(({ p, n }) => ({ tarih, yon: 'cikis', kategori: 'Personel', karsi_taraf: p.ad, kanal: $('#pd-kanal', m).value, doviz: 'TRY', tutar: n, tl_karsiligi: n, sozlesme_dovizinde: gunEURKayit(n, 'TRY', tarih), notlar: '' })))).error);
         kapat(); bildir(`${v.length} kişiye ${TL(topla(v, (x) => x.n))} yazıldı`); sonra();
       } catch { e.target.disabled = false; }
     };

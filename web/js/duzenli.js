@@ -1,6 +1,6 @@
 // Barbossa ERP - düzenli ödemeler: kira, aylık hizmetler, abonelikler (yalnızca yönetici)
 import { sb, $, $$, esc, ikon, bildir, hataVarsa, modal, sade } from './ortak.js';
-import { V, SIKLIK, SIMGE, DOVIZLER, CIKIS_KAT, KART_ODEME, bugun, ayAdi, gunAy, gunEUR, dv, eu, topla, eurDeger, katAdi, kayitYaz, kayitSil, tTarih } from './veri.js';
+import { V, SIKLIK, SIMGE, DOVIZLER, CIKIS_KAT, KART_ODEME, bugun, ayAdi, gunAy, gunEURKayit, dv, eu, topla, eurDeger, katAdi, kayitYaz, kayitSil, tTarih } from './veri.js';
 import { formModal, hareketFormu } from './formlar.js';
 
 const gunYaz = (d) => { const v = d.kayit.ilk, g = Number(v.slice(8)); return d.siklik === 'ay' ? (g >= 31 ? 'ay sonu' : `ayın ${g}'${g % 10 === 0 ? { 10: 'u', 20: 'si', 30: 'u' }[g] : { 1: 'i', 2: 'si', 3: 'ü', 4: 'ü', 5: 'i', 6: 'sı', 7: 'si', 8: 'i', 9: 'u' }[g % 10]}`) : d.siklik === 'yil' ? `${Number(v.slice(8))} ${ayAdi(v)}` : 'her hafta'; };
@@ -11,7 +11,7 @@ const kutu = (ad, l, alt, cls = '') => { const [ana = '0 TL', ...ek] = toplamYaz
 const adYaz = (d, v) => `${d.siklik === 'yil' ? v.slice(0, 4) : ayAdi(v)}`;
 // Karttan kendiliğinden çekilen ve günü gelmiş olanlar
 const cekilen = () => V.duzenli.flatMap((d) => (d.kanal === 'Kredi kartı' ? d.vadeler.filter((x) => x.kalan > 0 && x.gun <= V.h.today).map((x) => ({ d, x })) : []));
-const hareketi = (d, x, tarih) => ({ tarih, yon: 'cikis', kategori: d.kategori, karsi_taraf: d.ad, kanal: d.kanal, doviz: d.doviz, tutar: x.kalan, sozlesme_dovizinde: d.doviz === 'EUR' ? null : gunEUR(x.kalan, d.doviz, tarih), tl_karsiligi: d.doviz === 'TRY' ? x.kalan : null, notlar: `${adYaz(d, x.v)} ödemesi [duzenli:${d.key}:${x.v}]` });
+const hareketi = (d, x, tarih) => ({ tarih, yon: 'cikis', kategori: d.kategori, karsi_taraf: d.ad, kanal: d.kanal, doviz: d.doviz, tutar: x.kalan, sozlesme_dovizinde: gunEURKayit(x.kalan, d.doviz, tarih), tl_karsiligi: d.doviz === 'TRY' ? x.kalan : null, notlar: `${adYaz(d, x.v)} ödemesi [duzenli:${d.key}:${x.v}]` });
 
 export function duzenliHtml() {
   const l = V.duzenli.filter((d) => d.sonraki), biten = V.duzenli.filter((d) => !d.sonraki), ay = l.filter((d) => d.siklik !== 'yil'), yil = l.filter((d) => d.siklik === 'yil');

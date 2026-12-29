@@ -1,6 +1,6 @@
 // Barbossa ERP - satın alma fişi: gönderme, mal gelişi, tedarikçiye göre ödeme, ek masraf
 import { sb, D, $, $$, icerik, esc, ikon, adetFmt, baslik, bekci, bildir, hataVarsa, modal, sayiOku, sayiYaz, indir } from './ortak.js';
-import { V, PIYASA, MAHSUP, yukle, kalemleriYukle, kalemAnahtar, kodlar, ekKalem, bugun, gunAy, tTarih, dv, gunEUR, gunKur, kurYaz, topla, tedAd, tedAnahtar, kendiTutari, parcaYaz, paraKumesi, tedarikciHesabi, ayar, DOVIZLER, SIMGE } from './veri.js';
+import { V, PIYASA, MAHSUP, yukle, kalemleriYukle, kalemAnahtar, kodlar, ekKalem, bugun, gunAy, tTarih, dv, gunEUR, gunEURKayit, gunKur, kurYaz, topla, tedAd, tedAnahtar, kendiTutari, parcaYaz, paraKumesi, tedarikciHesabi, ayar, DOVIZLER, SIMGE } from './veri.js';
 import { formModal, hareketSatir, baglaSatirlar } from './formlar.js';
 import { tedarikciSec } from './tedarikci.js';
 import { durumRozeti, tekneAdi, mik, yuv, borcYaz, fazlaYaz, taslagaEkle } from './satinalma.js';
@@ -237,7 +237,7 @@ export function odemePenceresi(a, { ted = null, gun = null } = {}, sonra) {
     <div class="dugmeler"><button type="button" class="btn" id="po-kaydet">Ödemeyi kaydet</button><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => {
     const g = () => $('#po-gun', m).value || bugun(), mahsup = $('#po-mahsup input', m);
     const oku = () => $$('.odeme-satir', m).map((r) => ({ el: $('[data-pt]', r), yazi: $('[data-pt]', r).value.trim(), tutar: sayiOku($('[data-pt]', r).value), doviz: $('[data-pd]', r).value, kanal: $('[data-pk]', r).value })).filter((x) => x.yazi);
-    const kayitlar = (l, m_) => l.map((x) => ({ karsi_taraf: ad || PIYASA, tutar: x.tutar, doviz: x.doviz, yon: 'cikis', tarih: g(), sozlesme_dovizinde: x.doviz === 'EUR' ? null : gunEUR(x.tutar, x.doviz, g()), notlar: `Satın alma ${a.kod}${m_ ? ` · ${MAHSUP}` : ''}` }));
+    const kayitlar = (l, m_) => l.map((x) => ({ karsi_taraf: ad || PIYASA, tutar: x.tutar, doviz: x.doviz, yon: 'cikis', tarih: g(), sozlesme_dovizinde: gunEURKayit(x.tutar, x.doviz, g()), notlar: `Satın alma ${a.kod}${m_ ? ` · ${MAHSUP}` : ''}` }));
     // Yazılan ödeme kaydedilmiş gibi hesaplanır: kalan ya da fazla, kaydetmeden görünür
     const sonuc = (l, m_) => tedarikciHesabi({ ...a, odemeler: [...a.odemeler, ...kayitlar(l, m_)] }).find((t) => t.k === tedAnahtar(ad));
     const canli = () => {
@@ -296,7 +296,7 @@ function ekMasraf(a, yenile) {
     if (y.tur === 'Diğer' && !y.not) { bildir('Ne masrafı olduğunu yaz', true); throw new Error('açıklama'); }
     const ad = y.tur === 'Diğer' ? y.not : [y.tur, y.not].filter(Boolean).join(', '), ortak = { yon: 'cikis', kategori: 'Malzeme / satınalma', siparis_id: a.tekne, doviz: y.doviz, tutar: y.tutar, notlar: `Ek masraf ${a.kod}` };
     hataVarsa((y.kanal === 'yok' ? await sb.from('nakit_plan').insert({ ...ortak, kalem: ad, vade: y.tarih, durum: 'bekliyor' })
-      : await sb.from('nakit_hareketleri').insert({ ...ortak, karsi_taraf: ad, tarih: y.tarih, kanal: y.kanal, sozlesme_dovizinde: y.doviz === 'EUR' ? null : gunEUR(y.tutar, y.doviz, y.tarih), tl_karsiligi: y.doviz === 'TRY' ? y.tutar : null })).error);
+      : await sb.from('nakit_hareketleri').insert({ ...ortak, karsi_taraf: ad, tarih: y.tarih, kanal: y.kanal, sozlesme_dovizinde: gunEURKayit(y.tutar, y.doviz, y.tarih), tl_karsiligi: y.doviz === 'TRY' ? y.tutar : null })).error);
     bildir(y.kanal === 'yok' ? 'Ek masraf nakit planına girdi' : 'Ek masraf kaydedildi'); yenile();
   }, null, { alt: `<p class="soluk" style="margin:0">${esc(tekneAdi(a.tekne))} maliyetine ayrı satır olarak girer, tedarikçiye borç yazılmaz.</p>` });
 }
