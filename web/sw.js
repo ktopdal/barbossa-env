@@ -1,5 +1,5 @@
 // Barbossa ERP service worker: çevrimdışı kabuk + web push
-const SURUM = 'barbossa-erp-v11';
+const SURUM = 'barbossa-erp-v12';
 const KABUK = ['./', 'index.html', 'manifest.webmanifest', 'css/yazi.css', 'css/style.css', 'js/vendor/supabase.js',
   ...['app', 'config', 'formlar', 'kurulum', 'malzeme', 'nakit', 'ortak', 'panel', 'satinalma', 'talep', 'tekne', 'veri', 'yedek', 'yonetim'].map((m) => `js/${m}.js`),
   ...['400', '500', '600', '700'].flatMap((k) => [`fonts/barlow-latin-${k}-normal.woff2`, `fonts/barlow-latin-ext-${k}-normal.woff2`]),

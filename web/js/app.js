@@ -1,6 +1,6 @@
 // Barbossa ERP - oturum, menü ve yönlendirme (derleme gerektirmez)
 import { GIRIS_ALANI } from './config.js';
-import { sb, D, $, $$, icerik, esc, ROL_ADI, yetkili, yonetici, bildir, baslik, modal, sayfalarYukle, gezinti } from './ortak.js';
+import { sb, D, $, $$, icerik, esc, ROL_ADI, yetkili, yonetici, bildir, baslik, modal, sayfalarYukle, gezinti, sifreTamamla } from './ortak.js';
 import { gorPanel } from './panel.js';
 import { gorTekneler, gorTekne, gorUretim } from './tekne.js';
 import { gorSiparisYaz, gorSiparisler, gorSiparis } from './satinalma.js';
@@ -218,10 +218,13 @@ async function gorGiris() {
     const btn = e.target.querySelector('.btn');
     btn.disabled = true;
     const ad = $('#g-ad').value.trim().toLowerCase();
-    const yazilan = $('#g-sifre').value, dene = (password) => sb.auth.signInWithPassword({ email: `${ad}@${GIRIS_ALANI}`, password });
-    let { error } = await dene(yazilan);
-    // Telefon klavyesi kelimenin sonuna boşluk ekleyebiliyor
-    if (error && yazilan !== yazilan.trim()) ({ error } = await dene(yazilan.trim()));
+    const yazilan = $('#g-sifre').value;
+    let error;
+    // Telefon klavyesi kelimenin sonuna boşluk ekleyebiliyor: olmazsa boşluksuz hali de denenir
+    for (const s of new Set([yazilan, yazilan.trim()])) {
+      ({ error } = await sb.auth.signInWithPassword({ email: `${ad}@${GIRIS_ALANI}`, password: sifreTamamla(s) }));
+      if (!error) break;
+    }
     btn.disabled = false;
     if (error) {
       bildir(/banned/i.test(error.message) ? 'Hesabınız kilitli. Yöneticinizle görüşün.' : /fetch|network|load failed/i.test(error.message) ? 'Bağlantı yok.' : 'Kullanıcı adı veya şifre hatalı.', true);

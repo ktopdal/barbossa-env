@@ -46,6 +46,8 @@ export const ekSi = (n) => {
   return `${n}'${b ? { 1: 'i', 2: 'si', 3: 'ü', 4: 'ü', 5: 'i', 6: 'sı', 7: 'si', 8: 'i', 9: 'u' }[b] : { 0: n ? 'ü' : 'ı', 10: 'u', 20: 'si', 30: 'u', 40: 'ı', 50: 'si', 60: 'ı', 70: 'i', 80: 'i', 90: 'ı' }[n % 100]}`;
 };
 export const veBagla = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' ve ' + l[l.length - 1]);
+// Giriş sistemi en az 6 karakter ister; daha kısa yazılan şifre girişte ve kayıtta aynı ekle tamamlanır
+export const sifreTamamla = (s) => (s && s.length < 6 ? s + '#barbossa' : s);
 // "1.234,56" ve "1234.56" yazımlarını okur
 export const sayiOku = (s) => {
   s = String(s ?? '').trim().replace(/\s/g, '');

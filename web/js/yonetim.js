@@ -1,5 +1,5 @@
 // Barbossa ERP - ayarlar, kullanıcılar ve ürün grupları
-import { sb, D, $, $$, icerik, ROL_ADI, esc, bildir, hataVarsa, baslik, bekci, modal } from './ortak.js';
+import { sb, D, $, $$, icerik, ROL_ADI, esc, bildir, hataVarsa, baslik, bekci, modal, sifreTamamla } from './ortak.js';
 import { V, yukle, ayar, ayarYaz, gunAy } from './veri.js';
 import { yedekIndir } from './yedek.js';
 import { formModal } from './formlar.js';
@@ -21,15 +21,14 @@ export async function gorAyarlar() {
     <section class="kart"><h2>Satınalmacı</h2><label for="tel" style="margin-top:8px">WhatsApp numarası</label><input id="tel" type="tel" inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(ayar('satinalmaci_tel') || '')}" style="max-width:320px">
       <div class="soluk">Yazılırsa sipariş mesajı doğrudan bu kişiye açılır. Boşsa WhatsApp kime göndereceğini sorar.</div>
       <div class="dugmeler"><button type="button" class="btn ikincil" id="tel-kaydet">Kaydet</button></div></section>
-    <div class="liste"><button type="button" class="kalem" id="sifrem" style="width:100%;border:0;background:none;text-align:left"><span class="esnek"><span class="ad">Şifremi değiştir</span><span class="soluk" style="display:block">En az 6 karakter</span></span></button>${git('#/kurulum', 'Telefona kurulum', 'Ana ekrana ekleme ve bildirimler')}${git('#/nakit/ayar', 'Para hesabı', 'Kasa başlangıcı, plan kuru, plan süresi')}
+    <div class="liste"><button type="button" class="kalem" id="sifrem" style="width:100%;border:0;background:none;text-align:left"><span class="esnek"><span class="ad">Şifremi değiştir</span><span class="soluk" style="display:block">Bütün cihazlarda yeni şifren geçerli olur</span></span></button>${git('#/kurulum', 'Telefona kurulum', 'Ana ekrana ekleme ve bildirimler')}${git('#/nakit/ayar', 'Para hesabı', 'Kasa başlangıcı, plan kuru, plan süresi')}
       ${git('#/yonetim', 'Kullanıcılar ve ürün grupları', 'Hesap açma, şifre, yetki')}${git('#/talepler', 'Usta talepleri', 'Ustalara hesap açılırsa istekleri burada toplanır')}</div>`;
   $('#yedek').onclick = async (e) => {
     e.target.disabled = true; e.target.textContent = 'Hazırlanıyor…';
     try { const ad = await yedekIndir(); if (ad) bildir('Yedek hazır'); } finally { gorAyarlar(); }
   };
-  $('#sifrem').onclick = () => formModal('Şifremi değiştir', [{ k: 'sifre', l: 'Yeni şifre', zorunlu: true, ipucu: 'En az 6 karakter. Bu cihazda oturumun açık kalır.' }], {}, async (y) => {
-    if (y.sifre.length < 6) { bildir('Şifre en az 6 karakter olmalı', true); throw new Error('kısa'); }
-    await adminCagir({ islem: 'sifre', id: D.ben.id, sifre: y.sifre });
+  $('#sifrem').onclick = () => formModal('Şifremi değiştir', [{ k: 'sifre', l: 'Yeni şifre', zorunlu: true, ipucu: 'İstediğin uzunlukta olabilir; uzun olan daha güvenlidir. Bu cihazda oturumun açık kalır.' }], {}, async (y) => {
+    await adminCagir({ islem: 'sifre', id: D.ben.id, sifre: sifreTamamla(y.sifre) });
     bildir('Şifren değişti');
   });
   $('#tel-kaydet').onclick = async () => {
@@ -132,7 +131,8 @@ function kullaniciFormu(k, gruplari, sonra) {
       } catch { e.target.disabled = false; }
     };
     $('#u-sifirla', m)?.addEventListener('click', async () => {
-      await adminCagir({ islem: 'sifre', id: k.id, sifre: $('#u-yeni-sifre', m).value });
+      const s = $('#u-yeni-sifre', m).value.trim(); // başka kullanıcılarda en az 6 karakter kuralı sürer
+      await adminCagir({ islem: 'sifre', id: k.id, sifre: k.id === D.ben.id ? sifreTamamla(s) : s });
       bildir('Şifre değiştirildi');
       $('#u-yeni-sifre', m).value = '';
     });
