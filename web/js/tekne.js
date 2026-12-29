@@ -109,7 +109,7 @@ export async function gorTekne(id) {
   if (!s) { baslik('Sipariş'); icerik.innerHTML = '<div class="bos">Sipariş bulunamadı. <a href="#/siparisler">Siparişlere dön</a></div>'; return; }
   const kalem = V.kalemler.filter((k) => k.sayfa_id === s.sayfa_id), yenile = () => gorTekne(id), kim = siparisMusterisi(s.id);
   baslik(s.ad, { alt: `${esc([s.model, motorKisa(s)].filter(Boolean).join(', '))}. ${s.teslim_hedefi ? `Teslim ${gunAy(s.teslim_hedefi, true)}.` : 'Teslim günü seçilmedi.'} ${stokMu(s) ? 'Stok teknesi.' : kim ? `Müşteri: <a href="#/musteri/${kim.key}">${esc(kim.ad)}</a>` : ''}`,
-    eylem: `<button type="button" class="btn ikincil" data-duzenle>${ikon('kalem', 16)}Düzenle</button><button type="button" class="btn ikincil" data-tahsilat>Tahsilat gir</button><a class="btn" href="#/satinalma?tekne=${s.id}">${ikon('satinalma', 17)}Satın alma</a>` });
+    eylem: `<div class="ikili-dugme"><button type="button" class="btn ikincil" data-duzenle>${ikon('kalem', 16)}Düzenle</button><button type="button" class="btn ikincil" data-tahsilat>Tahsilat gir</button>${kim && !stokMu(s) ? `<a class="btn ikincil" href="#/ozet/${s.id}">${ikon('ozet', 17)}Müşteri özeti</a>` : ''}<a class="btn" href="#/satinalma?tekne=${s.id}">${ikon('satinalma', 17)}Satın alma</a></div>` });
   $('[data-duzenle]').onclick = () => tekneFormu({ ...s }, yenile, () => (location.hash = '#/siparisler'));
   $('[data-tahsilat]').onclick = () => paraGirisi(yenile, { siparis_id: s.id });
   const ciz = () => {
@@ -195,12 +195,13 @@ function uretimHtml(t) {
       <div class="soluk" style="padding:6px 0 3px">${esc(t.durum)}. Biten parçayı işaretle.</div>
       ${t.parcalar.map((m) => `<div class="isaret"><input type="checkbox" id="pr${m.id}" data-parca="${m.id}" ${bittiMi(m) ? 'checked' : ''}><label class="esnek" for="pr${m.id}" style="margin:0;font-weight:400;font-size:13.5px">${esc(m.urun)}${not(m)}</label><button type="button" class="kaldir" data-mal="${m.id}" aria-label="${esc(m.urun)}, not ve maliyet">${ikon('kalem', 15)}</button></div>`).join('')}</div></section>${asama}`;
 }
+export async function hazirYaz(id, hazir, geri = () => {}) {
+  const m = V.maliyet.find((x) => x.id === id), r = await sb.from('maliyet_kalemleri').update({ hazir }).eq('id', id);
+  if (r.error) { geri(); hataVarsa(r.error); }
+  m.hazir = hazir; hesapla();
+}
 function uretimBagla(sonra) {
-  const yaz = async (id, hazir, geri) => {
-    const m = V.maliyet.find((x) => x.id === id), r = await sb.from('maliyet_kalemleri').update({ hazir }).eq('id', id);
-    if (r.error) { geri(); hataVarsa(r.error); }
-    m.hazir = hazir; hesapla(); sonra();
-  };
+  const yaz = async (id, hazir, geri) => { await hazirYaz(id, hazir, geri); sonra(); };
   $$('[data-parca]').forEach((el) => (el.onchange = () => yaz(Number(el.dataset.parca), el.checked ? 1 : 0, () => (el.checked = !el.checked))));
   $$('[data-asama]').forEach((el) => { const once = el.value; el.onchange = () => yaz(Number(el.dataset.asama), el.value === '' ? null : Number(el.value), () => (el.value = once)); });
 }

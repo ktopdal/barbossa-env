@@ -1,0 +1,214 @@
+// Barbossa ERP - müşteri özetinin tek sayfası. Yalnız çizer: ne yazacağını veriden (v) alır, veritabanına bakmaz.
+// Aynı işlev PDF'i de (pdf.js) ekrandaki önizlemeyi de (tuval.js) çizer. Sayfa her zaman bir tanedir: satır boyu, fotoğraf boyu ve aralıklar sayfayı dolduracak ölçüye gelir.
+import { A4 } from './pdf.js';
+import { sema, SIRA, LOGO } from './tekneciz.js';
+import { AYLAR, dv, tTarih, gunEkle } from './veri.js';
+import { ekSi } from './ortak.js';
+
+const LAC = '#0E2340', ALTIN = '#C9A46A', ALTIN_YAZI = '#866428', ACIK_ALTIN = '#E9D3A8', KUM = '#F6F1E8', CIZ = '#DED5C6', YAZI = '#14243A', SOLUK = '#5A6776', UYARI = '#A03A17', BEYAZ = '#FFFFFF';
+const K = 34, EN = A4.en - 2 * K, ALT = 25;
+const gun = (iso) => `${Number(iso.slice(8))} ${AYLAR[Number(iso.slice(5, 7)) - 1]}`, gunYil = (iso) => `${gun(iso)} ${iso.slice(0, 4)}`;
+const farkGun = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const adim = (l) => l.filter((x) => Number(x.h) >= 1).length;
+
+export function belgeCiz(p, v) {
+  const yaz = (x, y, m, b, o) => p.yaz(x, y, m, b, { r: YAZI, ...o }), para = (n) => dv(n, v.para);
+  const bitti = adim(v.parcalar) + adim(v.asamalar), toplam = v.parcalar.length + v.asamalar.length;
+  const baslik = (x, y, en, ad, sag = '', r = SOLUK) => {
+    yaz(x, y + 11, ad, 12.2, { yazi: 'baslik', r: LAC });
+    const f = sag && p.sigan(sag, 8, en - p.en(ad, 12.2, 'baslik') - 14, false, 1);
+    if (f >= 6.8) yaz(x + en, y + 10.6, sag, f, { r, sag: true });
+    p.cizgi(x, y + 16.5, x + en, y + 16.5, LAC, 0.7);
+  };
+
+  // ---------------------------------------------------------------- kapak: yer kalırsa 118 puntodan 156'ya kadar yükselir
+  const kapak = (H) => {
+    const e = (H - 118) / 2;
+    p.dolgu(0, 0, A4.en, H, LAC);
+    if (p.resimler.kapak) p.resimCiz('kapak', 0, 0, A4.en, H);
+    else { const s = sema(v.model), k = 250 / (s.en[1] - s.en[0]), x = A4.en - 290 - s.en[0] * k, a = s.katman['Alt gövde'], u = s.katman['Üst bina'], g = s.katman['Üst güverte'], y = 100 + e - a.alt * k; for (const l of [a, g, u]) p.yol(l.yol, { x, y, k, dolgu: '#1B3658', cizgi: '#35557F', kalinlik: 0.6 }); }
+    p.dolgu(0, H, A4.en, 2, ALTIN);
+    const L = 84 + e * 0.7, x = K + L * 0.566 + 17, w = 208 - e * 0.4;
+    p.yol(LOGO, { x: K, y: (H - L) / 2, k: L / 1000, dolgu: BEYAZ, tek: true });
+    yaz(x, 46 + e, v.model, p.sigan(v.model, 29, w, 'baslik'), { yazi: 'baslik', r: BEYAZ });
+    // Uzun ad iki satıra bölünür
+    const iki = p.en(v.ad, 13.5, true) > w && p.satirlar(v.ad, w, 10.4, true), adlar = iki ? iki.slice(0, 2) : [v.ad];
+    adlar.forEach((m, i) => yaz(x, (iki ? 60 : 65) + e + i * 12, iki && i && iki.length > 2 ? m.replace(/\s*\S*$/, '…') : m, iki ? 10.4 : 13.5, { kalin: true, r: BEYAZ }));
+    if (v.motor) yaz(x, (iki ? 84 : 79) + e, v.motor, p.sigan(v.motor, 9, w), { r: '#C3CEDA' });
+    const no = `${v.no}. bilgilendirme`, y = (iki ? 102 : 100) + e;
+    yaz(x, y, no, 9.4, { kalin: true, r: ACIK_ALTIN }); yaz(x + p.en(no, 9.4, true) + 7, y, gunYil(v.gun), 9.4, { r: ACIK_ALTIN });
+  };
+
+  // ---------------------------------------------------------------- sayılar
+  const kutular = [], acik = v.plan.filter((x) => x.kalan > 0);
+  kutular.push(v.teslim ? ['Teslim', gun(v.teslim), `${v.teslim.slice(0, 4)}, ${farkGun(v.gun, v.teslim) > 0 ? `${farkGun(v.gun, v.teslim)} gün kaldı` : 'günü geldi'}`] : ['Teslim', 'Belirlenecek', 'gün henüz kesinleşmedi']);
+  if (toplam) kutular.push(['Yapım', `${bitti} / ${toplam}`, bitti === toplam ? 'bütün adımlar bitti' : `adım bitti, ${toplam - bitti} kaldı`, false, bitti / toplam]);
+  if (v.bedel != null) kutular.push(['Sözleşme bedeli', para(v.bedel), '']);
+  if (v.odenen != null) kutular.push(['Ödenen', para(v.odenen), v.bedel ? (v.odenen > 0 ? `sözleşmenin %${ekSi(Math.round(v.odenen / v.bedel * 100))}` : 'henüz ödeme yok') : '', false, v.bedel ? v.odenen / v.bedel : null]);
+  if (v.kalan != null) kutular.push(['Kalan', para(v.kalan), v.gecen ? `${para(v.gecen)} günü geçti` : !(v.kalan > 0) ? 'ödeme kalmadı' : acik.length > 1 ? `${acik.length} taksitte` : '', true]);
+  const sira = v.plan.find((x) => x.kalan > 0 && x.gun && x.gun >= v.gun);
+  if (sira) kutular.push(['Sıradaki ödeme', para(sira.kalan), gunYil(sira.gun)]);
+  const sayilar = { b: () => 49, ciz: (y) => {
+    const ara = 6, w = (EN - ara * (kutular.length - 1)) / kutular.length;
+    kutular.forEach(([ad, deger, alt, koyu, oran], i) => {
+      const x = K + i * (w + ara), ic = w - 16;
+      p.kutu(x, y, w, 49, { dolgu: koyu ? LAC : KUM, yaricap: 4 });
+      yaz(x + 8, y + 12.5, ad, 7.8, { r: koyu ? '#C3CEDA' : SOLUK });
+      yaz(x + 8, y + 27.5, deger, p.sigan(deger, 14.5, ic, true), { kalin: true, r: koyu ? BEYAZ : LAC });
+      if (alt) yaz(x + 8, y + 38.3, alt, p.sigan(alt, 7.6, ic), { r: koyu ? ACIK_ALTIN : SOLUK });
+      if (oran != null) { p.kutu(x + 8, y + 42.4, ic, 2.6, { dolgu: '#DDD2BF', yaricap: 1.3 }); if (oran > 0) p.kutu(x + 8, y + 42.4, Math.max(2.6, ic * Math.min(1, oran)), 2.6, { dolgu: ALTIN, yaricap: 1.3 }); }
+    });
+  } };
+
+  // ---------------------------------------------------------------- takvim: ödemeler, bugün ve teslim aynı çizgide; yazılar çakışmasın diye noktalar gerekirse aralanır
+  const sonrakiler = v.plan.filter((x) => x.gun && x.kalan > 0), nokta = [
+    ...v.dokum.filter((d) => d.iso && d.odenen && farkGun(d.iso, v.gun) <= 62).slice(-3).map((d) => ({ g: d.iso, m: para(d.odenen), tur: 'odendi' })),
+    ...(sonrakiler.length > 7 ? [...sonrakiler.slice(0, 6), sonrakiler[sonrakiler.length - 1]] : sonrakiler).map((x) => ({ g: x.gun, m: para(x.kalan), tur: x.gun < v.gun ? 'gecti' : 'bekliyor' }))];
+  if (nokta.length && !nokta.some((n) => n.g === v.gun)) nokta.push({ g: v.gun, m: 'Bugün', tur: 'bugun' });
+  if (v.teslim && v.teslim >= v.gun) nokta.push({ g: v.teslim, m: 'Teslim', tur: 'teslim' });
+  nokta.sort((a, b) => a.g.localeCompare(b.g) || (a.tur === 'teslim') - (b.tur === 'teslim'));
+  const takvim = nokta.length < 2 ? null : { b: () => 42, ciz: (y) => {
+    const Y = y + 22, n = nokta.length, pay = nokta.map((q) => { const w = Math.max(p.en(q.m, 8.2, true), p.en(gun(q.g), 7.4)) / 2 + 3.5; return q.tur === 'teslim' ? [w, 18 + p.en('Teslim', 8.2, true)] : [w, w]; });
+    const sol = K + pay[0][0] - 3.5, sag = K + EN - pay[n - 1][1], sure = Math.max(1, farkGun(nokta[0].g, nokta[n - 1].g)), X = nokta.map((q) => sol + (sag - sol) * farkGun(nokta[0].g, q.g) / sure);
+    for (let i = 1; i < n; i++) X[i] = Math.max(X[i], X[i - 1] + pay[i - 1][1] + pay[i][0]);
+    X[n - 1] = Math.min(X[n - 1], sag); for (let i = n - 2; i >= 0; i--) X[i] = Math.min(X[i], X[i + 1] - pay[i][1] - pay[i + 1][0]);
+    const simdi = X[nokta.findIndex((q) => q.tur === 'bugun' || q.g === v.gun)];
+    p.cizgi(K, Y, K + EN, Y, CIZ, 2.4); p.cizgi(K, Y, simdi, Y, LAC, 2.4);
+    nokta.forEach((q, i) => {
+      const x = X[i], r = q.tur === 'gecti' ? UYARI : q.tur === 'bekliyor' ? ALTIN_YAZI : LAC;
+      if (q.tur === 'odendi') p.daire(x, Y, 4.2, { dolgu: LAC, cizgi: BEYAZ, kalinlik: 1.2 });
+      else if (q.tur === 'bugun') p.cizgi(x, Y - 5.5, x, Y + 5.5, LAC, 1.8);
+      else if (q.tur === 'teslim') { p.yol('M0 0L0 -17L13 -13L0 -9', { x, y: Y, dolgu: LAC, cizgi: LAC, kalinlik: 1 }); p.daire(x, Y, 2.6, { dolgu: LAC }); }
+      else p.daire(x, Y, 3.9, { dolgu: BEYAZ, cizgi: q.tur === 'gecti' ? UYARI : ALTIN, kalinlik: 2 });
+      if (q.tur === 'teslim') yaz(x + 16, Y - 9.5, q.m, 8.2, { kalin: true, r }); else yaz(x, Y - 8.5, q.m, 8.2, { kalin: true, r, orta: true });
+      yaz(x, Y + 14, gun(q.g), 7.4, { r: q.tur === 'gecti' ? UYARI : SOLUK, orta: true });
+    });
+  } };
+
+  // ---------------------------------------------------------------- hesap: döküm ve ödeme günleri
+  const tablo = (x, y, kol, satirlar, h, f) => {
+    let k = x; const ucu = kol.map(([, w, sag]) => { const a = sag ? k + w : k; k += w; return a; });
+    kol.forEach(([ad, , sag], i) => yaz(ucu[i], y + h * 0.68, ad, f - 0.7, { r: SOLUK, sag }));
+    satirlar.forEach((s, j) => {
+      const t = y + h * (j + 1);
+      p.cizgi(x, t, k, t, s.koyu ? LAC : CIZ, s.koyu ? 0.9 : 0.5);
+      s.h.forEach((m, i) => { if (m) yaz(ucu[i], t + h * 0.68, m, p.sigan(m, f, kol[i][1] - (i < kol.length - 1 ? 5 : 0), !!s.koyu || (s.kalin || []).includes(i)), { kalin: !!s.koyu || (s.kalin || []).includes(i), r: s.uyari?.includes(i) ? UYARI : s.silik?.includes(i) ? SOLUK : YAZI, sag: kol[i][2] }); });
+    });
+  };
+  const dokum = v.dokum.map((d) => ({ h: [d.gun, d.ad, d.odenen == null ? '' : para(d.odenen), d.kalan == null ? '' : para(d.kalan)], silik: [0] }));
+  const alinan = v.odenen ?? v.dokum.reduce((a, x) => a + (x.odenen || 0), 0);
+  dokum.push({ h: ['', 'Kalan ödeme', alinan ? para(alinan) : '', para(v.kalan)], koyu: true });
+  const plan = v.plan.map((x) => ({ h: [x.ad, x.gun ? tTarih(x.gun) : 'Belirlenecek', para(x.tutar), x.kalan > 0 ? para(x.kalan) : 'Ödendi'], kalin: x.kalan > 0 ? [3] : [], silik: x.kalan > 0 ? [1, 2] : [0, 1, 2, 3], uyari: x.kalan > 0 && x.gun && x.gun < v.gun ? [1, 3] : [] }));
+  const solEn = plan.length ? 304 : EN, sagX = K + solEn + 21, sagEn = EN - solEn - 21, satirSayisi = Math.max(dokum.length, plan.length) + 1;
+  const hesap = !v.dokum.length ? null : { b: (s) => 18 + satirSayisi * 13.2 * s, ciz: (y, s) => {
+    const h = 13.2 * s, f = 8.5 * Math.min(1.06, Math.max(0.93, s));
+    baslik(K, y, solEn, 'Cari hesap dökümü', v.odenen > 0 && v.bedel ? `${para(v.odenen)} ödendi, ${para(v.kalan)} kaldı` : '');
+    tablo(K, y + 17, [['Tarih', 75], ['Açıklama', solEn - 75 - 54 - 58], ['Ödenen', 54, true], ['Kalan', 58, true]], dokum, h, f);
+    if (plan.length) {
+      baslik(sagX, y, sagEn, 'Ödeme günleri', v.gecen ? `günü geçen ${para(v.gecen)}` : '', UYARI);
+      tablo(sagX, y + 17, [['Taksit', sagEn - 46 - 47 - 48], ['Gün', 46], ['Tutar', 47, true], ['Kalan', 48, true]], plan, h, f);
+    }
+  } };
+
+  // ---------------------------------------------------------------- tekne: parçalar yandan görünüşüyle, aşamalar yol çizgisiyle
+  const S = sema(v.model), PARCA_EN = 316, CIZ_EN = 190, ck = CIZ_EN / (S.en[1] - S.en[0]);
+  const parcaSira = [...v.parcalar].sort((a, b) => sirasi(a.ad) - sirasi(b.ad)), katman = (ad) => S.katman[SIRA.find((x) => esit(x, ad))];
+  const boyu = (x) => { const l = katman(x.ad); return Math.max(14.5, l ? (l.alt - l.ust) * ck + 5 : 0); };
+  const parcaBoy = parcaSira.reduce((t, x) => t + boyu(x), 0), asamaBoy = v.asamalar.length * 16.6;
+  const tekne = !toplam ? null : { b: (s) => 23 + Math.max(parcaBoy, asamaBoy) * s, ciz: (y, s) => {
+    const f = 8.7 * Math.min(1.06, Math.max(0.94, s)), t0 = y + 23, boy = Math.max(parcaBoy, asamaBoy) * s, ikili = v.parcalar.length && v.asamalar.length;
+    const durum = (x, yy, h, sag = false) => yaz(x, yy, Number(h) >= 1 ? 'Hazır' : 'Sırada', f - 0.4, { kalin: Number(h) >= 1, r: Number(h) >= 1 ? LAC : SOLUK, sag });
+    if (v.parcalar.length) {
+      const en = ikili ? PARCA_EN : EN, n = adim(v.parcalar);
+      baslik(K, y, en, 'Kabuk parçaları', n === v.parcalar.length ? 'hepsi hazır' : n ? `${v.parcalar.length} parçanın ${ekSi(n)} hazır` : '');
+      let t = t0; const kat = boy / parcaBoy, cx = K + en - CIZ_EN;
+      parcaSira.forEach((x) => {
+        const h = boyu(x) * kat, m = t + h / 2, l = katman(x.ad), hz = Number(x.h) >= 1, no = String(v.parcalar.indexOf(x) + 1), yk = Math.min(1, kat);
+        p.daire(K + 5.6, m, 5.6, { dolgu: hz ? LAC : BEYAZ, cizgi: hz ? LAC : '#B4BECA', kalinlik: 0.8 }); yaz(K + 5.6, m + 2.7, no, 7.4, { kalin: true, r: hz ? BEYAZ : SOLUK, orta: true });
+        yaz(K + 16, m + 3, x.ad, f, { kalin: hz }); durum(cx - 9, m + 3, x.h, true);
+        if (l) {
+          const o = { x: cx - S.en[0] * ck, y: m - (l.ust + l.alt) / 2 * ck, k: ck };
+          p.yol(l.yol, { ...o, dolgu: hz ? LAC : '#FBFAF7', cizgi: hz ? LAC : '#A9B4C0', kalinlik: 0.7 * yk });
+          for (const c of l.cam || []) p.yol(c, { ...o, dolgu: hz ? ALTIN : '#E6E9EC' });
+          for (const c of l.cizgi || []) p.yol(c, { ...o, cizgi: hz ? '#6F86A3' : '#C6CED6', kalinlik: 0.45 });
+        }
+        t += h;
+      });
+    }
+    if (v.asamalar.length) {
+      const x = ikili ? K + PARCA_EN + 22 : K, en = EN - (x - K), n = adim(v.asamalar), sur = v.asamalar.filter((a) => Number(a.h) > 0 && Number(a.h) < 1).length, h = boy / v.asamalar.length;
+      baslik(x, y, en, 'Yapım aşamaları', n === v.asamalar.length ? 'hepsi bitti' : [n ? `${n} bitti` : '', sur ? `${sur} sürüyor` : ''].filter(Boolean).join(', '));
+      v.asamalar.forEach((a, i) => {
+        const m = t0 + h * (i + 0.5), d = Number(a.h) || 0, sonra = v.asamalar[i + 1], cx = x + 5;
+        if (sonra) p.cizgi(cx, m, cx, m + h, d >= 1 ? LAC : CIZ, 1.6);
+        p.daire(cx, m, 4.4, { dolgu: d >= 1 ? LAC : BEYAZ, cizgi: d >= 1 ? LAC : d > 0 ? ALTIN : '#B4BECA', kalinlik: d > 0 ? 1.8 : 1 });
+        if (d >= 1) p.yol('M-2 0.1L-0.5 1.7L2.2 -1.6', { x: cx, y: m, cizgi: BEYAZ, kalinlik: 1.1 }); else if (d > 0) p.daire(cx, m, 1.7, { dolgu: ALTIN });
+        const s2 = d >= 1 ? (a.gun ? tTarih(a.gun).slice(0, 5) : 'Bitti') : d > 0 ? 'Yapılıyor' : 'Sırada', gen = en - 15 - p.en(s2, f - 0.4, d > 0) - 6;
+        yaz(x + 15, m + 3, a.ad, p.sigan(a.ad, f, gen, d > 0), { kalin: d > 0, r: d > 0 ? YAZI : YAZI }); yaz(x + en, m + 3, s2, f - 0.4, { kalin: d > 0, r: d >= 1 ? LAC : d > 0 ? ALTIN_YAZI : SOLUK, sag: true });
+      });
+    }
+  } };
+
+  // ---------------------------------------------------------------- bu dönemde ve not: hangisi az yer tutuyorsa yan yana ya da alt alta
+  const F = 8.8, SB = 11.8, donem = v.donem || [], not = (v.not || '').trim();
+  const donemSatir = (w) => donem.flatMap((m) => p.satirlar(m, w - 10, F).map((s, i) => [s, !i])), notSatir = (w) => p.satirlar(not, w - 20, F);
+  let notSinir = 14;
+  const donemBoy = (w) => 18 + donemSatir(w).length * SB + 3, notBoy = (w) => 26.5 + Math.min(notSinir, notSatir(w).length) * SB;
+  const donemCiz = (x, y, w) => { baslik(x, y, w, v.once ? 'Son bilgilendirmeden bu yana' : 'Bu dönemde', v.once ? gunYil(v.once) : ''); donemSatir(w).forEach(([m, ilk], i) => { const yy = y + 28.5 + i * SB; if (ilk) p.daire(x + 2.4, yy - 3, 1.5, { dolgu: ALTIN }); yaz(x + 10, yy, m, F); }); };
+  const notCiz = (x, y, w, h) => { p.kutu(x, y, w, h, { dolgu: KUM, yaricap: 4 }); yaz(x + 10, y + 14.5, 'Not', 12.2, { yazi: 'baslik', r: LAC }); notSatir(w).slice(0, notSinir).forEach((m, i) => yaz(x + 10, y + 28.5 + i * SB, m, F)); };
+  const bol = [0.5, 0.42, 0.36].map((o) => { const a = (EN - 21) * o, b = EN - 21 - a; return [a, b, () => Math.max(donemBoy(a), notBoy(b))]; }).reduce((a, b) => (b[2]() < a[2]() - 2 ? b : a));
+  const yanYana = donem.length && not && bol[2]() <= donemBoy(EN) + notBoy(EN) + 4, notEn = () => (tekli ? tekli(0).w : yanYana ? bol[1] : EN);
+  // ---------------------------------------------------------------- fotoğraflar: aynı boyda, kendi en-boy oranına yakın
+  const foto = (v.foto || []).map((f, i) => ({ ...f, ad: `foto${i}`, r: p.resimler[`foto${i}`] })).filter((f) => f.r), altVar = foto.some((f) => f.alt);
+  const fotoOlc = (enCok) => {
+    const ara = 7, w = EN - ara * (foto.length - 1), o = foto.map((f) => Math.min(1.9, Math.max(0.72, f.r.en / f.r.boy))), t = o.reduce((a, b) => a + b, 0), h = Math.min(enCok, w / t), gen = Math.min(w / (h * t), foto.length === 1 ? 1.15 : 1.4);
+    return { ara, h, en: o.map((x) => x * h * gen) };
+  };
+  // Tek fotoğraf, yazı varsa yanına oturur
+  const tekli = foto.length === 1 && (donem.length || not) ? (ek) => {
+    const o = Math.min(1.6, Math.max(0.72, foto[0].r.en / foto[0].r.boy)), sol = (w) => (donem.length ? donemBoy(w) : 0) + (donem.length && not ? 10 : 0) + (not ? notBoy(w) : 0);
+    let h = 128, w = 0;
+    for (let i = 0; i < 4; i++) { w = EN - Math.min(250, h * o) - 21; h = Math.min(200, Math.max(118, sol(w))); }
+    h = Math.min(h + ek, 200); const fw = Math.min(250, h * o);
+    return { w: EN - fw - 21, fw, h, boy: Math.max(sol(EN - fw - 21), h + (altVar ? 11 : 0)) };
+  } : null;
+  const resimler = !foto.length ? null : tekli ? { foto: true, b: (s, ek = 0) => tekli(ek).boy, ciz: (y, s, ek = 0) => {
+    const o = tekli(ek), x = K + o.w + 21, d = donem.length ? donemBoy(o.w) + 10 : 0;
+    if (donem.length) donemCiz(K, y, o.w);
+    if (not) notCiz(K, y + d, o.w, notBoy(o.w));
+    p.resimCiz('foto0', x, y, o.fw, o.h, { yaricap: 3 }); if (foto[0].alt) yaz(x, y + o.h + 9, foto[0].alt, p.sigan(foto[0].alt, 7.8, o.fw), { r: SOLUK });
+  } } : { foto: true, b: (s, ek = 0) => fotoOlc(104 * s + ek).h + (altVar ? 11 : 0), ciz: (y, s, ek = 0) => {
+    const o = fotoOlc(104 * s + ek); let x = K + (EN - o.en.reduce((a, b) => a + b, 0) - o.ara * (foto.length - 1)) / 2;
+    foto.forEach((f, i) => { p.resimCiz(f.ad, x, y, o.en[i], o.h, { yaricap: 3 }); if (f.alt) yaz(x, y + o.h + 9, f.alt, p.sigan(f.alt, 7.8, o.en[i]), { r: SOLUK }); x += o.en[i] + o.ara; });
+  } };
+
+  const sozler = tekli || (!donem.length && !not) ? [] : yanYana ? [{ b: bol[2], ciz: (y) => { donemCiz(K, y, bol[0]); notCiz(K + bol[0] + 21, y, bol[1], bol[2]()); } }]
+    : [...(donem.length ? [{ b: () => donemBoy(EN), ciz: (y) => donemCiz(K, y, EN) }] : []), ...(not ? [{ b: () => notBoy(EN), ciz: (y) => notCiz(K, y, EN, notBoy(EN)) }] : [])];
+
+  // ---------------------------------------------------------------- alt şerit
+  const altSerit = () => {
+    p.dolgu(0, A4.boy - ALT, A4.en, ALT, LAC); const y = A4.boy - 9;
+    yaz(K, y, 'Barbossa Marine & Yacht', 8.6, { kalin: true, r: BEYAZ });
+    yaz(K + p.en('Barbossa Marine & Yacht', 8.6, true) + 10, y, v.iletisim, 8.6, { r: '#C3CEDA' });
+    if (v.sonraki) yaz(A4.en - K, y, `Sonraki bilgilendirme ${gunYil(v.sonraki)}`, 8.6, { r: ACIK_ALTIN, sag: true });
+  };
+
+  // ---------------------------------------------------------------- yerleştir: bütün bölümler sayfayı tam doldursun
+  const bolum = [sayilar, takvim, hesap, tekne, ...sozler, resimler].filter(Boolean), araS = (s) => 12 * Math.min(1.35, s), yer = A4.boy - ALT - 120;
+  const boyT = (s, ek = 0) => bolum.reduce((t, b) => t + (b.foto ? b.b(s, ek) : b.b(s)), 0) + araS(s) * (bolum.length + 1);
+  while (boyT(0.8) > yer && notSinir > 2) notSinir--;
+  let a = 0.8, b = 1.32;
+  if (boyT(b) <= yer) a = b; else for (let i = 0; i < 24; i++) { const o = (a + b) / 2; if (boyT(o) <= yer) a = o; else b = o; }
+  // Artan yer: önce fotoğraflar, sonra kapak, sonra aralıklar
+  const s = a; let bos = Math.max(0, yer - boyT(s)), ek = 0;
+  if (resimler) { ek = Math.min(50, bos); bos = Math.max(0, yer - boyT(s, ek)); }
+  const H = 118 + Math.min(38, bos * 0.45); bos -= H - 118;
+  const ara = araS(s) + Math.min(14, bos / (bolum.length + 1));
+  p.sayfa(); kapak(H);
+  let y = H + 2 + ara;
+  for (const x of bolum) { x.ciz(y, s, ek); y += (x.foto ? x.b(s, ek) : x.b(s)) + ara; }
+  altSerit();
+  return { sigdi: boyT(s, ek) <= yer + 0.5, olcek: s, bos: Math.round(A4.boy - ALT - y + ara), notKesildi: !!not && notSatir(notEn()).length > notSinir };
+}
+const esit = (a, b) => a.toLocaleLowerCase('tr-TR').trim() === String(b).toLocaleLowerCase('tr-TR').trim();
+const sirasi = (ad) => { const i = SIRA.findIndex((x) => esit(x, ad)); return i < 0 ? -1 : i; };

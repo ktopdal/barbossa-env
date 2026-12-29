@@ -1,7 +1,7 @@
 // Barbossa ERP - programın her yerinde tek arama: ürün, sipariş, müşteri, tedarikçi, fiş, para
 import { D, $, $$, esc, ikon, modal, sade, adetFmt } from './ortak.js';
 import { V, yukle, kalemleriYukle, kalemAnahtar, tedAd, tekneOzeti, dv, gunAy, sipAd, katAdi, sonFiyatlar, SIKLIK } from './veri.js';
-import { musteriler, ASAMA } from './musteri.js';
+import { musteriler, ASAMA, stokMu } from './musteri.js';
 import { DURUM, tekneAdi } from './satinalma.js';
 import { hareketFormu, planPenceresi } from './formlar.js';
 import { duzenliPenceresi } from './duzenli.js';
@@ -37,6 +37,7 @@ export function aramaAc(menu) {
       ['Sayfalar', menu.map(([ad, h]) => x(ad, '', h))],
       ['Siparişler', V.siparisler.map((s) => x(s.ad, [s.model, s.motor].filter(Boolean).join(', '), `#/tekne/${s.id}`, { sag: dv(tekneOzeti(s).kalan) }))],
       ['Müşteriler', musteriler().map((y) => x(y.ad, [ASAMA[y.asama], y.kayit?.tel].filter(Boolean).join(', '), `#/musteri/${y.key}`))],
+      ['Müşteri özeti', V.siparisler.filter((s) => !stokMu(s)).map((s) => x(`Müşteri özeti, ${s.ad}`, 'Müşteriye gidecek tek sayfalık PDF', `#/ozet/${s.id}`, { ara: 'bilgilendirme pdf' }))],
       ['Tedarikçiler', [...V.ted.values()].map((t) => x(t.ad, [t.kayit?.tel, t.kayit?.urunler].filter(Boolean).join(', '), `#/tedarikci/${encodeURIComponent(t.k)}`))],
       ['Personel', V.personel.map((p) => x(p.ad, [p.gorev, p.kayit.tel].filter(Boolean).join(', '), `#/personel/${encodeURIComponent(p.key)}`, { ara: 'maaş personel çalışan', sag: p.alacak ? `alacağı ${dv(p.alacak, 'TRY')}` : '' }))],
       ['Düzenli ödemeler', V.duzenli.map((d) => x(d.ad, [SIKLIK[d.siklik], d.sonraki ? `sıradaki ${gunAy(d.sonraki.gun)}` : '', d.kanal].filter(Boolean).join(', '), '', { sag: d.tutar == null ? 'Tutar yok' : dv(d.tutar, d.doviz), is: () => duzenliPenceresi(d.key, yenile) }))],

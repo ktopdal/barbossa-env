@@ -3,13 +3,15 @@ import { sb, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, 
 import { V, yukle, ayar, ayarSayi, ayarYaz, bugun, gunEkle, ayAdi, gunAy, tamGun, dv, eu, topla, katAdi, sipAd, musteri, kalemKisa, notMetni, DOVIZLER, SIMGE } from './veri.js';
 import { formModal, planOde, planFormu, planBul, kartOdemesi, maliyetFormu, tekneSecenek } from './formlar.js';
 import { duzenliPenceresi } from './duzenli.js';
+import { bilgilendirmeler, bilgiAraligi } from './bilgi.js';
+import { bilgiSatirlari, bagla as bilgiBagla } from './ozet.js';
 
 const ONCE = [[0, 'Aynı gün'], [1, '1 gün önce'], [3, '3 gün önce'], [7, '1 hafta önce'], [14, '2 hafta önce'], [-1, 'Hatırlatma']];
 const farkGun = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 export const senetMi = (p) => /senet/i.test(`${p.kalem || ''} ${p.notlar || ''}`);
 // Hatırlatma ayarları tek kayıttadır: { once: { '48': 7 }, ertele: { '48': '2026-12-31' } }; anahtar plan satırının (ya da türeyen satırın) kimliği
 const kayitli = () => { try { return JSON.parse(ayar('hatirlatma') || '{}'); } catch { return {}; } };
-async function kayitDegis(f) {
+export async function hatirlatmaYaz(f) {
   const k = kayitli(), g = V.h.today;
   k.once = k.once || {}; k.ertele = k.ertele || {};
   f(k);
@@ -33,7 +35,7 @@ export function hatirlatmalar() {
     return { id, p, senet, giris: p.yon === 'giris', ad: adi(p), kalan: farkGun(g, p.vade), once, ert, aktif: once >= 0 && !ert && gunEkle(p.vade, -once) <= g };
   }).sort((a, b) => a.p.vade.localeCompare(b.p.vade) || (b.p._eur || 0) - (a.p._eur || 0));
 }
-export const aktifSayi = () => (V.h ? hatirlatmalar().filter((x) => x.aktif).length : 0);
+export const aktifSayi = () => (V.h ? hatirlatmalar().filter((x) => x.aktif).length + bilgilendirmeler().filter((x) => x.aktif).length : 0);
 
 const neZaman = (x) => (x.kalan < 0 ? `${-x.kalan} gün gecikti` : x.kalan === 0 ? 'bugün' : x.kalan === 1 ? 'yarın' : `${x.kalan} gün kaldı`);
 const senetGunu = (x) => (x.senet && x.kalan >= 0 && tatilMi(x.p.vade) ? `tatil, ${tamGun(isGunu(x.p.vade))} istenir` : '');
@@ -63,14 +65,14 @@ function satirBagla(kok, yenile, kapat) {
 }
 
 const S = { suz: '' };
-const SUZ = { '': ['Hepsi', () => true], odeme: ['Ödemeler', (x) => !x.giris], alacak: ['Alacaklar', (x) => x.giris], senet: ['Senetler', (x) => x.senet] };
+const SUZ = { '': ['Hepsi', () => true], odeme: ['Ödemeler', (x) => !x.giris], alacak: ['Alacaklar', (x) => x.giris], senet: ['Senetler', (x) => x.senet], ozet: ['Müşteri özeti', () => false] };
 export async function gorHatirlatma(suz) {
   const gecerli = bekci();
   if (suz) S.suz = suz;
-  baslik('Hatırlatmalar', { geri: false, alt: genisYazi('Ödeyeceklerin ve alacakların, günü en yakın olan üstte.'), eylem: `<button type="button" class="btn" id="h-ekle">${ikon('arti', 17)}Hatırlatma ekle</button>` });
+  baslik('Hatırlatmalar', { geri: false, alt: genisYazi('Ödeyeceklerin, alacakların ve müşteriye gidecek özetler, günü en yakın olan üstte.'), eylem: `<button type="button" class="btn" id="h-ekle">${ikon('arti', 17)}Hatırlatma ekle</button>` });
   await yukle();
   if (!gecerli()) return;
-  const yenile = () => gorHatirlatma(), hepsi = hatirlatmalar(), g = V.h.today;
+  const yenile = () => gorHatirlatma(), hepsi = hatirlatmalar(), g = V.h.today, bilgi = bilgilendirmeler(), bilgiGun = bilgi.filter((x) => x.aktif);
   $('#h-ekle').onclick = () => hatirlatmaFormu(yenile);
   const yedi = hepsi.filter((x) => x.kalan <= 7), ver = yedi.filter((x) => !x.giris), al = yedi.filter((x) => x.giris), senet = hepsi.filter((x) => x.senet), gec = hepsi.filter((x) => x.kalan < 0), top = (l) => eu(topla(l, (x) => x.p._eur));
   const kutu = (ad, b, a, cls = '') => `<div class="sayi-kutu ${cls}"><div class="e">${ad}</div><b>${b}</b><div class="a">${a}</div></div>`;
@@ -79,11 +81,11 @@ export async function gorHatirlatma(suz) {
   const grup = [['Geciken', (x) => x.kalan < 0], ['Bugün', (x) => x.kalan === 0], ['7 gün içinde', (x) => x.kalan > 0 && x.kalan <= 7], [`${gunAy(gunEkle(g, 8))} ile ${gunAy(gunEkle(g, 60))} arası`, (x) => x.kalan > 7]];
   icerik.innerHTML = `<div class="sayilar">${kutu('7 gün içinde ödenecek', kume(ver) || 'Yok', ver.length ? `${top(ver)}, ${ver.length} ödeme` : '', 'vurgu')}${kutu('7 gün içinde gelecek', kume(al) || 'Yok', al.length ? `${gec.some((x) => x.giris) ? 'gecikenler dahil, ' : ''}${al.length} alacak` : '')}
       ${kutu('Senetler', kume(senet) || 'Yok', senet[0] ? `${senet.length} senet, ilki ${gunAy(senet[0].p.vade)}` : 'Senet yazılmadı')}${kutu('Gecikti', gec.length ? String(gec.length) : 'Yok', gec.length ? `<span class="gec">${kume(gec)}</span>` : 'Günü geçen kalem yok')}</div>
-    <div class="suzgec" role="group" aria-label="Süzgeç">${Object.entries(SUZ).map(([k, [ad, f]]) => `<button type="button" data-hsuz="${k}" aria-pressed="${S.suz === k}">${ad} ${hepsi.filter(f).filter((x) => x.kalan <= 60).length}</button>`).join('')}</div>
-    ${grup.map(([ad, f]) => { const x = l.filter(f); return x.length ? `<section class="bolum"><h2>${ad}</h2><div class="liste">${x.map((y) => satir(y)).join('')}</div></section>` : ''; }).join('') || '<div class="bos">Önümüzdeki 60 günde bu türden bir kalem yok.</div>'}
-    <p class="soluk" style="margin:10px 0 0">Nakit planındaki her kalem burada görünür. ${ayarSayi('hatirlat_gun') ?? 3} gün kala zilde sayılmaya başlar, senetler ${Math.max(7, ayarSayi('hatirlat_gun') ?? 3)} gün kala. Satıra dokunup günü değiştirebilir ya da erteleyebilirsin.</p>`;
+    <div class="suzgec" role="group" aria-label="Süzgeç">${Object.entries(SUZ).map(([k, [ad, f]]) => `<button type="button" data-hsuz="${k}" aria-pressed="${S.suz === k}">${ad} ${k === 'ozet' ? bilgiGun.length : hepsi.filter(f).filter((x) => x.kalan <= 60).length}</button>`).join('')}</div>
+    ${S.suz === 'ozet' ? `<div class="liste">${bilgiSatirlari(bilgi) || '<div class="kalem soluk" style="cursor:default">Müşterisi olan sipariş yok.</div>'}</div>` : `${grup.map(([ad, f], i) => { const x = l.filter(f), once = i === 2 && !S.suz && bilgiGun.length ? `<section class="bolum"><h2>Müşteriye özet günü geldi</h2><div class="liste">${bilgiSatirlari(bilgiGun)}</div></section>` : ''; return once + (x.length ? `<section class="bolum"><h2>${ad}</h2><div class="liste">${x.map((y) => satir(y)).join('')}</div></section>` : ''); }).join('') || '<div class="bos">Önümüzdeki 60 günde bu türden bir kalem yok.</div>'}`}
+    <p class="soluk" style="margin:10px 0 0">Nakit planındaki her kalem burada görünür. ${ayarSayi('hatirlat_gun') ?? 3} gün kala zilde sayılmaya başlar, senetler ${Math.max(7, ayarSayi('hatirlat_gun') ?? 3)} gün kala. Müşteri özeti son gidenden ${bilgiAraligi()} gün sonra çıkar. Satıra dokunup günü değiştirebilir ya da erteleyebilirsin.</p>`;
   $$('[data-hsuz]').forEach((b) => (b.onclick = () => { S.suz = b.dataset.hsuz; yenile(); }));
-  satirBagla(icerik, yenile);
+  satirBagla(icerik, yenile); bilgiBagla(icerik, yenile);
 }
 
 // Tek hatırlatma: ödendi, ertele, kaç gün önce
@@ -99,8 +101,8 @@ function pencere(x, yenile) {
     <p class="soluk" style="margin:6px 0 0">${x.ert ? `${gunAy(x.ert)} gününe kadar susuyor. ` : ''}Ertelemek vadeyi değiştirmez, yalnız hatırlatmayı o güne kadar susturur.</p>`, (m, kapat) => {
     $('#hz-yap', m).onclick = () => yap(x, yenile);
     $('#hz-duz', m)?.addEventListener('click', () => planFormu({ ...planBul(p.id) }, yenile));
-    $('#hz-once', m).onchange = async (e) => { await kayitDegis((k) => { k.once[x.id] = Number(e.target.value); }); bildir(e.target.value === '-1' ? 'Bu kalem hatırlatılmayacak' : 'Kaydedildi'); yenile(); };
-    $$('[data-ert]', m).forEach((b) => (b.onclick = async () => { const n = Number(b.dataset.ert); await kayitDegis((k) => { if (n) k.ertele[x.id] = gunEkle(V.h.today, n); else delete k.ertele[x.id]; }); kapat(); bildir(n ? `${gunAy(gunEkle(V.h.today, n))} gününe ertelendi` : 'Erteleme kalktı'); yenile(); }));
+    $('#hz-once', m).onchange = async (e) => { await hatirlatmaYaz((k) => { k.once[x.id] = Number(e.target.value); }); bildir(e.target.value === '-1' ? 'Bu kalem hatırlatılmayacak' : 'Kaydedildi'); yenile(); };
+    $$('[data-ert]', m).forEach((b) => (b.onclick = async () => { const n = Number(b.dataset.ert); await hatirlatmaYaz((k) => { if (n) k.ertele[x.id] = gunEkle(V.h.today, n); else delete k.ertele[x.id]; }); kapat(); bildir(n ? `${gunAy(gunEkle(V.h.today, n))} gününe ertelendi` : 'Erteleme kalktı'); yenile(); }));
   });
 }
 
@@ -118,7 +120,7 @@ export function hatirlatmaFormu(sonra, ilk = {}) {
     if (!(y.tutar > 0)) { bildir('Tutar sıfırdan büyük olmalı', true); throw Object.assign(new Error('tutar'), { alan: 'tutar' }); }
     const { senet, once, ...d } = y, r = await sb.from('nakit_plan').insert({ ...d, kalem: `${y.kalem}${senet && !/senet/i.test(y.kalem) ? ' (senet)' : ''}`, kategori: y.yon === 'cikis' ? 'Borç ödemesi' : y.siparis_id ? 'Sipariş tahsilatı' : 'Diğer kesin giriş', durum: 'kesin' }).select('id');
     hataVarsa(r.error);
-    if (once != null) await kayitDegis((k) => { k.once[r.data[0].id] = once; });
+    if (once != null) await hatirlatmaYaz((k) => { k.once[r.data[0].id] = once; });
     bildir('Hatırlatma yazıldı, nakit planına da girdi'); sonra();
   });
 }
@@ -126,11 +128,11 @@ export function hatirlatmaFormu(sonra, ilk = {}) {
 // Programın o günkü ilk açılışında, zamanı gelmiş hatırlatmalar bir kez pencerede çıkar
 let gosterilen = '';
 export function gunlukHatirlatma(yenile) {
-  const l = hatirlatmalar().filter((x) => x.aktif), g = V.h.today;
-  if (!l.length || $('.modal-arka') || gosterilen === g) return;
+  const l = hatirlatmalar().filter((x) => x.aktif), g = V.h.today, bilgi = bilgilendirmeler().filter((x) => x.aktif);
+  if (!(l.length + bilgi.length) || $('.modal-arka') || gosterilen === g) return;
   try { if (localStorage.getItem('barbossa-hatirlatma') === g) { gosterilen = g; return; } localStorage.setItem('barbossa-hatirlatma', g); } catch { /* depolama kapalı: bu açılışta bir kez gösterilir */ }
   gosterilen = g;
   const ver = l.filter((x) => !x.giris), al = l.filter((x) => x.giris), blok = (ad, x) => (x.length ? `<h2 class="bb" style="margin:12px 0 6px;font-size:14px">${ad}</h2><div class="liste">${x.slice(0, 8).map((y) => satir(y, false)).join('')}</div>${x.length > 8 ? `<p class="soluk" style="margin:4px 0 0">ve ${x.length - 8} kalem daha</p>` : ''}` : '');
-  modal(`<h2>Bugünün hatırlatmaları</h2>${blok('Ödenecek', ver)}${blok('Alınacak', al)}
+  modal(`<h2>Bugünün hatırlatmaları</h2>${blok('Ödenecek', ver)}${blok('Alınacak', al)}${bilgi.length ? `<h2 class="bb" style="margin:12px 0 6px;font-size:14px">Müşteriye özet gidecek</h2><div class="liste"><a class="kalem" href="#/${bilgi.length > 1 ? 'hatirlatma/ozet' : `ozet/${bilgi[0].s.id}`}" data-kapat><span style="color:var(--ana)">${ikon('ozet', 22)}</span><span class="esnek ad">${esc(bilgi.map((x) => musteri(x.s)).join(', '))}</span></a></div>` : ''}
     <div class="dugmeler"><button type="button" class="btn" data-kapat>Tamam</button><a class="btn ikincil" href="#/hatirlatma" data-kapat>Hepsini gör</a></div>`, (m, kapat) => satirBagla(m, yenile, kapat));
 }

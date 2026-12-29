@@ -14,6 +14,7 @@ import { gorFinans } from './nakit.js';
 import { gorPersonel, paraDagit } from './personel.js';
 import { gorGecmis } from './gecmis.js';
 import { gorHatirlatma, hatirlatmaFormu, gunlukHatirlatma, aktifSayi } from './hatirlatma.js';
+import { gorOzet } from './ozet.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
 import { gorKurulum, pushSessizYenile } from './kurulum.js';
@@ -85,7 +86,7 @@ const MENU = [
     ['Ana panel', '#/', /^#?\/?$/, 'panel'],
     ['Hatırlatmalar', '#/hatirlatma', /^#\/hatirlatma/, 'zil', aktifSayi, true],
     ['Siparişler', '#/siparisler', /^#\/(siparisler|tekne\/)/, 'tekne', () => V.siparisler.length],
-    ['Müşteriler', '#/musteriler', /^#\/musteri/, 'musteri'],
+    ['Müşteriler', '#/musteriler', /^#\/(musteri|ozet)/, 'musteri'],
     ['Finans', '#/nakit', /^#\/nakit/, 'finans'],
     ['Personel', '#/personel', /^#\/personel/, 'personel', () => V.personel.filter((p) => !p.ayrildi).length],
   ]],
@@ -151,6 +152,7 @@ export function menuSay() {
   $('#zil').setAttribute('aria-label', n ? `Hatırlatmalar, ${n} kalem` : 'Hatırlatmalar');
   if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
+window.addEventListener('yazildi', menuSay);
 function menuKapat() { $('#yan').classList.remove('acik'); $('#perde').hidden = true; $('#menu-ac').setAttribute('aria-expanded', 'false'); }
 $('#menu-ac').innerHTML = ikon('menu', 24);
 $('#geri').innerHTML = ikon('geri', 22);
@@ -178,7 +180,7 @@ document.addEventListener('keydown', (e) => {
 function hizliEkle() {
   const l = [['para', 'finans', 'Para girişi', 'Müşteriden ya da başka yerden gelen'], ['odeme', 'finans', 'Ödeme', 'Kasadan ya da karttan çıkan'], ['personel', 'personel', 'Personele para', 'Bir ya da birkaç kişiye verilen'], ['#/satinalma', 'satinalma', 'Satın alma talebi', 'Tekneye ya da genele alınacaklar'],
     ...(V.alim.some((a) => !a.taslak && a.gelen < a.kalemler.length) ? [['#/satinalma/talepler', 'envanter', 'Mal geldi', 'Bekleyen taleplerden birini seç']] : []),
-    ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma'], ['hatirlatma', 'zil', 'Hatırlatma', 'Günü olan ödeme, alacak ya da senet']];
+    ['#/ozet', 'ozet', 'Müşteri özeti', 'Müşteriye gidecek tek sayfalık bilgilendirme'], ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma'], ['hatirlatma', 'zil', 'Hatırlatma', 'Günü olan ödeme, alacak ya da senet']];
   modal(`<h2>Hızlı ekle</h2><div class="liste" style="margin-top:10px">${l.map(([k, ik, ad, not]) => `<button type="button" class="kalem" data-h="${k}"><span style="color:var(--ana)">${ikon(ik, 22)}</span><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></button>`).join('')}</div>
     <div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => $$('[data-h]', m).forEach((b) => (b.onclick = async () => {
     const k = b.dataset.h;
@@ -202,7 +204,8 @@ const ROTALAR = [
   [/^#\/musteriler$/, gorMusteriler, Y],
   [/^#\/musteri\/([\w%:.-]+)$/, gorMusteri, Y],
   [/^#\/nakit(?:\/(ozet|hafta|hareket|duzenli|plan))?(?:\/(\d+))?$/, gorFinans, Y],
-  [/^#\/hatirlatma(?:\/(odeme|alacak|senet))?$/, gorHatirlatma, Y],
+  [/^#\/hatirlatma(?:\/(odeme|alacak|senet|ozet))?$/, gorHatirlatma, Y],
+  [/^#\/ozet(?:\/(\d+))?$/, gorOzet, Y],
   [/^#\/personel(?:\/([^/]+))?$/, gorPersonel, Y],
   [/^#\/uretim$/, gorUretim, Y],
   [/^#\/satinalma(?:\?(.*))?$/, (q) => (yonetici() ? gorSatinalma('yeni', q) : gorTalepSatinalma()), { yetki: yetkili }],

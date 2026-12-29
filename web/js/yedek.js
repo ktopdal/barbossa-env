@@ -96,6 +96,7 @@ async function uygula(fark, ilerle) {
     for (const [k, hedef] of Object.entries(BAG)) if (k in y && yeniNo[hedef]?.has(String(y[k]))) y[k] = yeniNo[hedef].get(String(y[k]));
     if (t === 'maliyet_kalemleri' && y.sistem) y.sistem = String(y.sistem).replace(/\bb:(\d+)/g, (h, n) => (yeniNo[t]?.has(n) ? 'b:' + yeniNo[t].get(n) : h));
     if (t === 'nakit_ayarlar' && /^musteri:/.test(y.anahtar || '') && y.deger) { try { const m = JSON.parse(y.deger); if (m.siparisler) { m.siparisler = m.siparisler.map((n) => yeniNo.siparisler?.get(String(n)) ?? n); y.deger = JSON.stringify(m); } } catch { /* olduğu gibi kalır */ } }
+    if (t === 'nakit_ayarlar') { const m = String(y.anahtar || '').match(/^bilgi:(\d+):(.*)$/), no = m && yeniNo.siparisler?.get(m[1]); if (no) y.anahtar = `bilgi:${no}:${m[2]}`; }
     return y;
   };
   let n = 0;
@@ -137,6 +138,9 @@ async function baglariYenile(yeniNo) {
     const r = await sb.from('nakit_ayarlar').select('*').like('anahtar', 'musteri:%');
     hataVarsa(r.error);
     for (const x of r.data) { let m; try { m = JSON.parse(x.deger); } catch { continue; } const l = (m.siparisler || []).map((n) => sip.get(String(n)) ?? n); if (String(l) !== String(m.siparisler || [])) hataVarsa((await sb.from('nakit_ayarlar').update({ deger: JSON.stringify({ ...m, siparisler: l }) }).eq('anahtar', x.anahtar)).error); }
+    const o = await sb.from('nakit_ayarlar').select('anahtar').like('anahtar', 'bilgi:%');
+    hataVarsa(o.error);
+    for (const { anahtar: a } of o.data) { const [, no, gun] = a.split(':'); if (sip.has(no) && ![...sip.values()].map(String).includes(no)) hataVarsa((await sb.from('nakit_ayarlar').update({ anahtar: `bilgi:${sip.get(no)}:${gun}` }).eq('anahtar', a)).error); }
   }
 }
 

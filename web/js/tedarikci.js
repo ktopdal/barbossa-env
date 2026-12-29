@@ -40,7 +40,7 @@ export function tedarikciSec({ baslikMetni = 'Tedarikçi seç', secili = null, k
 const benzerAd = (ad, haric) => tedarikciListesi().find((x) => x.k !== haric && x.k !== tedAnahtar(ad) && benzer(x.ad, ad))?.ad;
 
 // ------------------------------------------------------------------ tedarikçi kartı
-const telRakam = (t) => { const s = String(t || '').replace(/\D/g, '').replace(/^00/, ''); return s.startsWith('0') ? '9' + s : s.length === 10 && s[0] === '5' ? '90' + s : s; };
+export const telRakam = (t) => { const s = String(t || '').replace(/\D/g, '').replace(/^00/, ''); return s.startsWith('0') ? '9' + s : s.length === 10 && s[0] === '5' ? '90' + s : s; };
 export const iletisimDugmeleri = (x) => `${x?.tel ? `<a class="btn ikincil" href="tel:+${telRakam(x.tel)}">${ikon('tel', 17)}Ara</a><a class="btn ikincil" href="https://wa.me/${telRakam(x.tel)}" target="_blank" rel="noopener">${ikon('mesaj', 17)}WhatsApp</a>` : ''}${x?.eposta ? `<a class="btn ikincil" href="mailto:${esc(x.eposta.replace(/[\s<>"?&]/g, ''))}">${ikon('posta', 17)}E-posta</a>` : ''}`;
 
 export function tedarikciFormu(t, sonra) {

@@ -35,6 +35,9 @@ const Y = {
   uyari: '<path d="M12 4l9 15.5H3z"/><path d="M12 10v4.5"/><path d="M12 17h.01" stroke-width="2.4"/>',
   dosya: '<path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h6"/>',
   geriAl: '<path d="M8.5 5L4.5 9l4 4"/><path d="M4.5 9H14a5.2 5.2 0 0 1 0 10.5H9"/>',
+  foto: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.6l1.4-2h5l1.4 2h2.6A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/>',
+  resim: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="8.5" cy="9.7" r="1.5"/><path d="M4 17l4.8-4.6 3.4 3.1 3.2-3.8 4.6 4.8"/>',
+  ozet: '<path d="M5.5 3.5h13v17h-13z"/><path d="M5.5 8.5h13"/><path d="M8.5 12h3.5M8.5 15.5h3.5"/><path d="M15.2 11.6v5"/>',
   kopya: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
 };
 export const ikon = (ad, boy = 20) => `<svg class="ik" viewBox="0 0 24 24" width="${boy}" height="${boy}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Y[ad] || ''}</svg>`;

@@ -6,6 +6,8 @@ import { formModal, paraGirisi, hareketSatir, planSatir, baglaSatirlar } from '.
 import { iletisimDugmeleri } from './tedarikci.js';
 import { yeniTekne } from './tekne.js';
 import { listeIndir } from './yedek.js';
+import { bilgiDurumu } from './bilgi.js';
+import { bilgiSatirlari, bagla as bilgiBagla } from './ozet.js';
 
 export const ASAMA = { aday: 'Aday', teklif: 'Teklif verildi', sozlesme: 'Sözleşme aşamasında', siparis: 'Siparişi var', teslim: 'Teslim edildi', vazgecti: 'Vazgeçti' };
 const KAYNAK = ['', 'Fuar', 'Instagram', 'WhatsApp', 'Tavsiye', 'Web sitesi', 'sahibinden', 'Eski müşteri', 'Diğer'];
@@ -51,7 +53,7 @@ export function musteriFormu(x, sonra) {
 let ara = '';
 export async function gorMusteriler() {
   const gecerli = bekci();
-  baslik('Müşteriler', { geri: false, alt: genisYazi('Yazışma Kommo\'da; burada ciddi görüşülenler ve sipariş verenler durur.'), eylem: `${excelDugme('m-excel')}<button type="button" class="btn" id="m-yeni">${ikon('arti', 17)}Yeni müşteri</button>` });
+  baslik('Müşteriler', { geri: false, alt: genisYazi('Yazışma Kommo\'da; burada ciddi görüşülenler ve sipariş verenler durur.'), eylem: `${excelDugme('m-excel')}<a class="btn ikincil" href="#/ozet">${ikon('ozet', 17)}Özetler</a><button type="button" class="btn" id="m-yeni">${ikon('arti', 17)}Yeni müşteri</button>` });
   await yukle();
   if (!gecerli()) return;
   const l = musteriler(), git = (k) => (location.hash = `#/musteri/${k}`), g = bugun();
@@ -88,21 +90,21 @@ export async function gorMusteri(key) {
   if (!x) { baslik('Müşteri'); icerik.innerHTML = '<div class="bos">Müşteri bulunamadı. <a href="#/musteriler">Listeye dön</a></div>'; return; }
   const r = x.kayit || {}, yenile = () => gorMusteri(key), sip = x.ozet;
   baslik(x.ad, { alt: `<span class="rozet ${x.asama === 'siparis' ? 'tamam' : x.asama === 'vazgecti' ? '' : 'bilgi'}">${ASAMA[x.asama]}</span> ${esc([r.tel, r.eposta, r.kaynak].filter(Boolean).join(' · ')) || (r._k ? '' : 'İletişim bilgisi yazılmadı')}`,
-    eylem: `${iletisimDugmeleri(r)}<button type="button" class="btn ikincil" id="m-duz">${ikon('kalem', 16)}${r._k ? 'Düzenle' : 'Bilgilerini yaz'}</button>${sip.length ? `<button type="button" class="btn ikincil" id="m-pdf">${ikon('dosya', 16)}Hesap özeti</button><button type="button" class="btn" id="m-tah">Tahsilat gir</button>` : `<button type="button" class="btn" id="m-sip">${ikon('tekne', 17)}Siparişe çevir</button>`}` });
+    eylem: `${iletisimDugmeleri(r)}<button type="button" class="btn ikincil" id="m-duz">${ikon('kalem', 16)}${r._k ? 'Düzenle' : 'Bilgilerini yaz'}</button>${sip.length ? `<button type="button" class="btn ikincil" id="m-tah">Tahsilat gir</button><a class="btn" href="#/ozet/${(sip.find((t) => t.kalan > 0) || sip[0]).s.id}">${ikon('ozet', 17)}Müşteri özeti</a>` : `<button type="button" class="btn" id="m-sip">${ikon('tekne', 17)}Siparişe çevir</button>`}` });
   $('#m-duz').onclick = () => musteriFormu(x, (k) => (k === key ? yenile() : (location.hash = `#/musteri/${k}`)));
   $('#m-tah')?.addEventListener('click', () => paraGirisi(yenile, { siparis_id: (sip.find((t) => t.kalan > 0) || sip[0]).s.id }));
   $('#m-sip')?.addEventListener('click', () => yeniTekne({ musteri: x }));
-  $('#m-pdf')?.addEventListener('click', async () => { const d = await hesapOzeti(x); if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [d] })) { try { await navigator.share({ files: [d] }); return; } catch (e) { if (e.name === 'AbortError') return; } } indir(d); bildir('Hesap özeti indi'); });
   const plan = sip.flatMap((t) => t.acikTaksit).sort((a, b) => (a.vade || '9999').localeCompare(b.vade || '9999')), gelen = sip.flatMap((t) => t.gelenler).sort((a, b) => b.tarih.localeCompare(a.tarih));
   icerik.innerHTML = `${sip.length ? `<div class="sayilar"><div class="sayi-kutu"><div class="e">Sözleşme</div><b>${sip.some((t) => t.bedel == null) ? 'Girilmedi' : dv(topla(sip, (t) => t.bedel))}</b><div class="a">${sip.length > 1 ? `${sip.length} sipariş` : esc(sip[0].s.model)}</div></div><div class="sayi-kutu"><div class="e">Tahsil edilen</div><b>${sip.some((t) => t.tahsil == null) ? 'Girilmedi' : dv(topla(sip, (t) => t.tahsil))}</b></div>
       <div class="sayi-kutu vurgu"><div class="e">Kalan alacak</div><b>${dv(x.kalan)}</b><div class="a">${x.geciken ? `<span class="gec">${dv(x.geciken)} gecikti</span>` : 'Geciken yok'}</div></div></div>` : `<div class="sayilar"><div class="sayi-kutu"><div class="e">İlgilendiği model</div><b>${esc(r.model || 'Yazılmadı')}</b></div><div class="sayi-kutu"><div class="e">Verilen teklif</div><b>${r.teklif ? dv(r.teklif) : 'Yok'}</b></div><div class="sayi-kutu ${r.takip && r.takip <= bugun() ? 'vurgu' : ''}"><div class="e">Aranacak gün</div><b>${r.takip ? gunAy(r.takip) : 'Seçilmedi'}</b></div></div>
       <div class="kart"><div class="satir" style="flex-wrap:wrap"><span class="esnek" style="min-width:160px">Aşamayı değiştir</span>${['aday', 'teklif', 'sozlesme', 'vazgecti'].map((k) => `<button type="button" class="btn kucuk ${x.asama === k ? '' : 'ikincil'}" data-asama="${k}">${ASAMA[k]}</button>`).join('')}<button type="button" class="btn kucuk ikincil" data-takip="7">1 hafta sonra ara</button></div></div>`}
     <div class="iki"><section><h2 class="bb">${sip.length ? 'Siparişleri' : 'Siparişi'}</h2><div class="liste">${sip.map((t) => `<a class="kalem" href="#/tekne/${t.s.id}"><span class="esnek"><span class="ad">${esc(t.s.ad)}</span><span class="soluk" style="display:block">${esc([t.durum, t.s.teslim_hedefi ? `teslim ${gunAy(t.s.teslim_hedefi, true)}` : 'teslim günü seçilmedi'].join(', '))}</span></span><b class="n">${dv(t.kalan, t.s.para_birimi)}</b></a>`).join('') || '<div class="kalem soluk" style="cursor:default">Henüz sipariş yok. Anlaşınca "Siparişe çevir" ile tekne açılır.</div>'}</div>
-        ${plan.length ? `<h2 class="bb" style="margin-top:16px">Beklenen taksitler</h2><div class="liste">${plan.map(planSatir).join('')}</div>` : ''}</section>
-      <section>${sip.length ? `<h2 class="bb">Cari hareketleri</h2><div class="liste">${gelen.map((h) => hareketSatir(h, { teknesiz: sip.length === 1 })).join('')}${sip.filter((t) => Number(t.s.onceden_alinan)).map((t) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">Önceden alınan</span><span class="soluk" style="display:block">${tTarih(V.h.kesim)} öncesi${sip.length > 1 ? `, ${esc(t.s.ad)}` : ''}</span></span><b class="arti n">+${dv(t.s.onceden_alinan, t.s.para_birimi)}</b></div>`).join('') || (gelen.length ? '' : '<div class="kalem soluk" style="cursor:default">Henüz tahsilat yok.</div>')}</div>` : ''}
+        ${sip.length ? `<h2 class="bb" style="margin-top:16px">Bilgilendirme</h2><div class="liste">${bilgiSatirlari(sip.map((t) => bilgiDurumu(t.s)))}</div>` : ''}${plan.length ? `<h2 class="bb" style="margin-top:16px">Beklenen taksitler</h2><div class="liste">${plan.map(planSatir).join('')}</div>` : ''}</section>
+      <section>${sip.length ? `<div class="bb-satir"><h2>Cari hareketleri</h2><button type="button" class="metin-btn ic" id="m-pdf">Yalnız hesap dökümü, PDF</button></div><div class="liste">${gelen.map((h) => hareketSatir(h, { teknesiz: sip.length === 1 })).join('')}${sip.filter((t) => Number(t.s.onceden_alinan)).map((t) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">Önceden alınan</span><span class="soluk" style="display:block">${tTarih(V.h.kesim)} öncesi${sip.length > 1 ? `, ${esc(t.s.ad)}` : ''}</span></span><b class="arti n">+${dv(t.s.onceden_alinan, t.s.para_birimi)}</b></div>`).join('') || (gelen.length ? '' : '<div class="kalem soluk" style="cursor:default">Henüz tahsilat yok.</div>')}</div>` : ''}
         ${r.not || r.adres || r.vergi ? `<h2 class="bb" style="margin-top:${sip.length ? 16 : 0}px">Notlar</h2><div class="kart" style="white-space:pre-line">${esc([r.not, r.adres && `Adres: ${r.adres}`, r.vergi && `Vergi: ${r.vergi}`].filter(Boolean).join('\n'))}</div>` : ''}</section></div>
     ${r._k && !sip.length ? '<div class="dugmeler"><button type="button" class="btn tehlike" id="m-sil">Müşteriyi sil</button></div>' : ''}`;
-  baglaSatirlar(icerik, yenile);
+  baglaSatirlar(icerik, yenile); bilgiBagla(icerik, yenile);
+  $('#m-pdf')?.addEventListener('click', async () => { const d = await hesapOzeti(x); if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [d] })) { try { await navigator.share({ files: [d] }); return; } catch (e) { if (e.name === 'AbortError') return; } } indir(d); bildir('Hesap özeti indi'); });
   const yaz = async (d) => { await kayitYaz('musteri:', { ...r, ...d }); yenile(); };
   $$('[data-asama]').forEach((b) => (b.onclick = () => yaz({ asama: b.dataset.asama })));
   $('[data-takip]')?.addEventListener('click', () => yaz({ takip: gunEkle(bugun(), 7) }));
