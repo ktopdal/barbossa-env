@@ -23,7 +23,7 @@ export const SIMGE = { TRY: 'TL', EUR: '€', USD: '$' };
 
 export const PIYASA = 'Piyasa'; // tedarikçisi yazılmamış mal; listede sabit seçenek
 export const katAdi = (k) => (k === 'Malzeme / satınalma' ? 'Malzeme / satın alma' : k); // veritabanındaki eski yazım
-export const V = { ayar: {}, siparisler: [], plan: [], hareket: [], maliyet: [], kalemler: null, kurlar: {}, alim: [], ted: new Map(), personel: [], duzenli: [], h: null }; // yüklenen veri
+export const V = { ayar: {}, siparisler: [], plan: [], hareket: [], maliyet: [], kalemler: null, kurlar: {}, ing: {}, alim: [], ted: new Map(), personel: [], duzenli: [], h: null }; // yüklenen veri
 
 // ------------------------------------------------------------------ tarih
 export const bugun = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -132,7 +132,9 @@ export async function yukle() {
   V.hareket = h.data.sort((x, y) => y.tarih.localeCompare(x.tarih) || y.id - x.id);
   V.maliyet = m.data.sort((x, y) => x.sira - y.sira || x.id - y.id);
   try { const r = await fetch('kurlar-satis.json', { cache: 'no-store' }); if (r.ok) V.kurlar = await r.json(); } catch { /* çevrimdışı: eldeki kurlar */ }
-  V.kurlar = V.kurlar || {};
+  const kart = (k) => { try { return JSON.parse(ayar(k) || '{}'); } catch { return {}; } };
+  V.kurlar = { ...V.kurlar, ...kart('kur_tcmb') }; // dosya yayın gününe kadar olanı, kart sonrasını taşır
+  V.ing = kart('kur_ing');
   sonOkuma = { zaman: Date.now(), yazma };
   hesapla();
 }

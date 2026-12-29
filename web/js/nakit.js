@@ -3,10 +3,10 @@ import { $, $$, icerik, esc, ikon, baslik, bekci, excelDugme, genisYazi } from '
 import { V, yukle, ayar, AYLAR, OZET_SATIR, KART_ODEME, SIKLIK, tTarih, gunAy, tl, tlKisa, dv, eu, topla, harTL, harEUR, resmiGiris, belgeli, sipAd, katAdi, kartli, notMetni, eurDeger, kucukAbonelik, PLAN_DURUM } from './veri.js';
 import { paraGirisi, odeme, planFormu, planSatir, hareketSatir, baglaSatirlar } from './formlar.js';
 import { duzenliHtml, duzenliBagla } from './duzenli.js';
-import { kurSatiri } from './panel.js';
+import { kurSatiri, kurHtml, kurBagla, kurListesi, KUR_BASLIK } from './kur.js';
 import { listeIndir } from './yedek.js';
 
-const SEKMELER = [['ozet', 'Özet'], ['hareket', 'Hareketler'], ['duzenli', `Düzenli${genisYazi('ödemeler')}`], ['plan', 'Plan'], ['hafta', '13 hafta']];
+const SEKMELER = [['ozet', 'Özet'], ['hareket', 'Hareketler'], ['kur', 'Kurlar'], ['duzenli', `Düzenli${genisYazi('ödemeler')}`], ['plan', 'Plan'], ['hafta', '13 hafta']];
 
 export async function gorFinans(sekme = 'ozet', alt) {
   const gecerli = bekci();
@@ -20,11 +20,14 @@ export async function gorFinans(sekme = 'ozet', alt) {
   $('#f-excel').onclick = () => (sekme === 'plan' ? listeIndir('Nakit_plani', ['Yön', 'Adı', 'Tür', 'Tekne', 'Gün', 'Tutar', 'Kalan', 'Para', 'Euro', 'Durum', 'Not'], [...V.plan, ...V.h.ekCikis].map((p) => [p.yon === 'giris' ? 'Giriş' : 'Çıkış', p.kalem, katAdi(p.kategori), sipAd(p.siparis_id), p.vade, p.tutar, p._kalan, p.doviz, p._eur, PLAN_DURUM[p.durum], p.notlar]))
     : sekme === 'hareket' ? listeIndir('Para_hareketleri', ['Tarih', 'Yön', 'Kime ya da kimden', 'Tür', 'Tekne', 'Tutar', 'Para', 'Euro', 'Nereden', 'Belge', 'Not'], V.hareket.map((h) => [h.tarih, h.yon === 'giris' ? 'Giriş' : 'Çıkış', h.karsi_taraf, katAdi(h.kategori), sipAd(h.siparis_id), h.tutar, h.doviz, harEUR(h), h.kanal, h.belge, notMetni(h.notlar)]))
       : sekme === 'duzenli' ? listeIndir('Duzenli_odemeler', ['Kime, ne için', 'Ne sıklıkta', 'Tutar', 'Para', 'Euro', 'Sıradaki gün', 'Tür', 'Nereden', 'Not'], V.duzenli.map((d) => [d.ad, SIKLIK[d.siklik], d.tutar, d.doviz, eurDeger(d.tutar, d.doviz), d.sonraki?.gun, katAdi(d.kategori), d.kanal, d.kayit.not]))
+      : sekme === 'kur' ? listeIndir('Kurlar', KUR_BASLIK, kurListesi())
       : listeIndir('Nakit_ozeti', ['Dönem', 'Başında', 'Tekne tahsilatı', 'Diğer giriş', ...OZET_SATIR.map(([a]) => a), 'Net', 'Sonunda', 'Tahsilat gecikirse', 'Siparişe dönüşmemiş avans'], (sekme === 'hafta' ? V.h.hafta : V.h.ay).map((d) => [d.ad, d.acilis, d.giris['Sipariş tahsilatı'], d.giris['Diğer giriş'], ...OZET_SATIR.map(([a]) => d.cikis[a]), d.net, d.kapanis, d.kapanisG, d.aday || 0].map((x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)))));
-  const ekran = { ozet: ozetHtml, hafta: haftaHtml, hareket: hareketHtml, duzenli: duzenliHtml, plan: planHtml }[sekme] || ozetHtml;
+  const ekran = { ozet: ozetHtml, hafta: haftaHtml, hareket: hareketHtml, duzenli: duzenliHtml, plan: planHtml, kur: kurHtml }[sekme] || ozetHtml;
   icerik.innerHTML = `<nav class="sekmeler" aria-label="Finans bölümleri">${SEKMELER.map(([k, a]) => `<a href="${k === 'ozet' ? '#/nakit' : `#/nakit/${k}`}" ${sekme === k ? 'aria-current="page"' : ''}>${a}</a>`).join('')}</nav>${ekran(alt)}`;
+  $('.sekmeler [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); // telefonda sağda kalan sekme görünsün
   baglaSatirlar(icerik, yenile);
   if (sekme === 'duzenli') duzenliBagla(yenile);
+  if (sekme === 'kur') kurBagla();
   $$('[data-yeni-plan]').forEach((b) => (b.onclick = () => planFormu({ yon: b.dataset.yeniPlan, kategori: b.dataset.yeniPlan === 'giris' ? 'Sipariş tahsilatı' : 'Genel gider', doviz: b.dataset.yeniPlan === 'giris' ? 'EUR' : 'TRY', durum: 'bekliyor' }, yenile)));
   $$('[data-hedef]').forEach((b) => (b.onclick = () => (location.hash = b.dataset.hedef)));
   $$('[data-hs]').forEach((b) => (b.onclick = () => { H.suz = b.dataset.hs; yenile(); }));

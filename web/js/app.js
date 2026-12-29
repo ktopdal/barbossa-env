@@ -13,7 +13,7 @@ import { gorKabukKalip, gorTekneMaliyet } from './maliyet.js';
 import { gorFinans } from './nakit.js';
 import { gorPersonel, paraDagit } from './personel.js';
 import { gorGecmis } from './gecmis.js';
-import { gorHatirlatma, hatirlatmaFormu, gunlukHatirlatma, aktifSayi } from './hatirlatma.js';
+import { gorHatirlatma, hatirlatmaFormu, gunlukHatirlatma, aktifSayi, kuyrukYaz } from './hatirlatma.js';
 import { gorOzet } from './ozet.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
@@ -151,6 +151,7 @@ export function menuSay() {
   $('#zil').innerHTML = `${ikon('zil', 20)}${n ? `<i>${n > 99 ? '99+' : n}</i>` : ''}`;
   $('#zil').setAttribute('aria-label', n ? `Hatırlatmalar, ${n} kalem` : 'Hatırlatmalar');
   if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  kuyrukYaz();
 }
 window.addEventListener('yazildi', menuSay);
 function menuKapat() { $('#yan').classList.remove('acik'); $('#perde').hidden = true; $('#menu-ac').setAttribute('aria-expanded', 'false'); }
@@ -203,7 +204,7 @@ const ROTALAR = [
   [/^#\/tekne\/(\d+)$/, gorTekne, Y],
   [/^#\/musteriler$/, gorMusteriler, Y],
   [/^#\/musteri\/([\w%:.-]+)$/, gorMusteri, Y],
-  [/^#\/nakit(?:\/(ozet|hafta|hareket|duzenli|plan))?(?:\/(\d+))?$/, gorFinans, Y],
+  [/^#\/nakit(?:\/(ozet|hafta|hareket|duzenli|plan|kur))?(?:\/(\d+))?$/, gorFinans, Y],
   [/^#\/hatirlatma(?:\/(odeme|alacak|senet|ozet))?$/, gorHatirlatma, Y],
   [/^#\/ozet(?:\/(\d+))?$/, gorOzet, Y],
   [/^#\/personel(?:\/([^/]+))?$/, gorPersonel, Y],

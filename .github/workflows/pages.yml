@@ -3,9 +3,6 @@ on:
   push:
     branches: [main]
     paths: ['web/**', 'scripts/kur_getir.py', '.github/workflows/pages.yml']
-  schedule:            # TCMB kuru 15:30'da yayımlanır (TR = UTC+3). GitHub zamanlı işleri atlayabildiği için akşama kadar yarım saatte bir bakılır
-    - cron: '11,41 12-20 * * 1-5'
-    - cron: '26 4 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,15 +19,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - id: kur
-        run: python3 scripts/kur_getir.py
-      # Zamanlı çalışmada yeni kur yoksa yayın yapılmaz
-      - if: github.event_name != 'schedule' || steps.kur.outputs.yeni == '1'
-        uses: actions/configure-pages@v5
-      - if: github.event_name != 'schedule' || steps.kur.outputs.yeni == '1'
-        uses: actions/upload-pages-artifact@v3
+      # Yayın gününe kadarki Merkez Bankası kurları; sonrakileri her gün sunucudaki 'gunluk' fonksiyonu yazar
+      - run: python3 scripts/kur_getir.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: web
       - id: deployment
-        if: github.event_name != 'schedule' || steps.kur.outputs.yeni == '1'
         uses: actions/deploy-pages@v4

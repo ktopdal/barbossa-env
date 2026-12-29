@@ -37,6 +37,23 @@ export function hatirlatmalar() {
 }
 export const aktifSayi = () => (V.h ? hatirlatmalar().filter((x) => x.aktif).length + bilgilendirmeler().filter((x) => x.aktif).length : 0);
 
+// Sabah bildirimi bu listeden yazılır: hangisinin vaktinin geldiğine o sabah sunucudaki program (supabase/functions/gunluk) bakar
+const kuyruk = () => JSON.stringify({
+  l: hatirlatmalar().filter((x) => x.once >= 0 && x.kalan <= 100).map((x) => { const s = x.giris && x.p.siparis_id && V.siparisler.find((y) => y.id === x.p.siparis_id); return { a: s ? musteri(s) : x.ad.split(',')[0], n: x.p._kalan, d: x.p.doviz, v: x.p.vade, ...(x.giris ? { g: 1 } : {}), ...(x.senet ? { s: 1 } : {}), o: x.once, ...(x.ert ? { e: x.ert } : {}) }; }),
+  b: bilgilendirmeler().filter((x) => !x.kapali).map((x) => ({ a: musteri(x.s), g: [x.son ? x.sonraki : '', x.ert].sort().pop() })),
+});
+let kuyrukBekler = 0;
+export function kuyrukYaz() {
+  clearTimeout(kuyrukBekler);
+  kuyrukBekler = setTimeout(async () => {
+    if (!V.h) return;
+    const m = kuyruk();
+    if (m === ayar('bildirim_kuyrugu')) return;
+    const r = await sb.from('nakit_ayarlar').upsert({ anahtar: 'bildirim_kuyrugu', deger: m, aciklama: '' });
+    if (!r.error) V.ayar.bildirim_kuyrugu = { anahtar: 'bildirim_kuyrugu', deger: m, aciklama: '' };
+  }, 2500);
+}
+
 const neZaman = (x) => (x.kalan < 0 ? `${-x.kalan} gün gecikti` : x.kalan === 0 ? 'bugün' : x.kalan === 1 ? 'yarın' : `${x.kalan} gün kaldı`);
 const senetGunu = (x) => (x.senet && x.kalan >= 0 && tatilMi(x.p.vade) ? `tatil, ${tamGun(isGunu(x.p.vade))} istenir` : '');
 const satir = (x, dugme = true) => `<div class="kalem" data-hat="${esc(x.id)}" role="button" tabindex="0"><span class="hat-gun ${x.kalan < 0 ? 'gecti' : x.kalan <= 1 ? 'yakin' : ''}"><b>${Number(x.p.vade.slice(8))}</b>${ayAdi(x.p.vade).slice(0, 3)}</span>
@@ -83,7 +100,7 @@ export async function gorHatirlatma(suz) {
       ${kutu('Senetler', kume(senet) || 'Yok', senet[0] ? `${senet.length} senet, ilki ${gunAy(senet[0].p.vade)}` : 'Senet yazılmadı')}${kutu('Gecikti', gec.length ? String(gec.length) : 'Yok', gec.length ? `<span class="gec">${kume(gec)}</span>` : 'Günü geçen kalem yok')}</div>
     <div class="suzgec" role="group" aria-label="Süzgeç">${Object.entries(SUZ).map(([k, [ad, f]]) => `<button type="button" data-hsuz="${k}" aria-pressed="${S.suz === k}">${ad} ${k === 'ozet' ? bilgiGun.length : hepsi.filter(f).filter((x) => x.kalan <= 60).length}</button>`).join('')}</div>
     ${S.suz === 'ozet' ? `<div class="liste">${bilgiSatirlari(bilgi) || '<div class="kalem soluk" style="cursor:default">Müşterisi olan sipariş yok.</div>'}</div>` : `${grup.map(([ad, f], i) => { const x = l.filter(f), once = i === 2 && !S.suz && bilgiGun.length ? `<section class="bolum"><h2>Müşteriye özet günü geldi</h2><div class="liste">${bilgiSatirlari(bilgiGun)}</div></section>` : ''; return once + (x.length ? `<section class="bolum"><h2>${ad}</h2><div class="liste">${x.map((y) => satir(y)).join('')}</div></section>` : ''); }).join('') || '<div class="bos">Önümüzdeki 60 günde bu türden bir kalem yok.</div>'}`}
-    <p class="soluk" style="margin:10px 0 0">Nakit planındaki her kalem burada görünür. ${ayarSayi('hatirlat_gun') ?? 3} gün kala zilde sayılmaya başlar, senetler ${Math.max(7, ayarSayi('hatirlat_gun') ?? 3)} gün kala. Müşteri özeti son gidenden ${bilgiAraligi()} gün sonra çıkar. Satıra dokunup günü değiştirebilir ya da erteleyebilirsin.</p>`;
+    <p class="soluk" style="margin:10px 0 0">Nakit planındaki her kalem burada görünür, zamanı gelenler sabah <a href="#/kurulum">telefona bildirim</a> olarak da gider. ${ayarSayi('hatirlat_gun') ?? 3} gün kala zilde sayılmaya başlar, senetler ${Math.max(7, ayarSayi('hatirlat_gun') ?? 3)} gün kala. Müşteri özeti son gidenden ${bilgiAraligi()} gün sonra çıkar. Satıra dokunup günü değiştirebilir ya da erteleyebilirsin.</p>`;
   $$('[data-hsuz]').forEach((b) => (b.onclick = () => { S.suz = b.dataset.hsuz; yenile(); }));
   satirBagla(icerik, yenile); bilgiBagla(icerik, yenile);
 }

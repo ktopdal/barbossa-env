@@ -1,10 +1,12 @@
 // Barbossa ERP - ana panel
 import { $, icerik, esc, ikon, baslik, bekci, ekIn, ekDe, trBaslik, veBagla } from './ortak.js';
-import { V, yukle, kalemKisa, tekneOzeti, tedarikciBorclari, paraKumesi, gunAy, tamGun, gunEkle, ayAdi, dv, eu, tutarYaz, kur, kurYaz, gunKur, ayar, musteri, katAdi, topla, bugun, kucukAbonelik } from './veri.js';
+import { V, yukle, kalemKisa, tekneOzeti, tedarikciBorclari, paraKumesi, gunAy, tamGun, gunEkle, ayAdi, dv, eu, tutarYaz, ayar, musteri, katAdi, topla, bugun, kucukAbonelik } from './veri.js';
 import { paraGirisi, odeme, planListesi, planHedef, baglaSatirlar } from './formlar.js';
 import { siparisTablosu } from './tekne.js';
 import { alimSatir } from './satinalma.js';
 import { musteriler } from './musteri.js';
+import { kurSatiri } from './kur.js';
+import { bildirimYok } from './kurulum.js';
 
 export async function gorPanel() {
   const gecerli = bekci(), g = bugun();
@@ -40,11 +42,6 @@ function personelKutu() {
   return `<a class="sayi-kutu" href="#/personel"><div class="e">Personele borç</div><b>${n ? dv(n, 'TRY') : 'Yok'}</b><div class="a">${g ? `<span class="gec">${dv(g, 'TRY')} geçmişten</span>` : l.length ? `${ayAdi(V.h.today)} sonuna kadar, ${l.length} kişi` : V.personel.length ? 'Maaşlar ödendi' : 'Personel yazılmadı'}</div></a>`;
 }
 
-export function kurSatiri() {
-  const k = gunKur(V.h.today), e = kur('EUR');
-  if (!e) return 'Euro kuru alınamadı';
-  return ayar('kur_eur') ? `1 € = ${kurYaz(e)} TL, Ayarlar'da yazılı kur` : `1 € = ${kurYaz(e)} TL, Merkez Bankası satış${k && k.gun !== V.h.today ? ', ' + gunAy(k.gun) : ''}`;
-}
 const kasaAlt = () => ['TRY', 'EUR', 'USD'].filter((d) => Math.abs(V.h.kasa[d] || 0) >= 0.01 || (d === 'TRY' && !V.h.kasa.EUR && !V.h.kasa.USD))
   .map((d, i) => { const n = V.h.kasa[d] || 0; return `${i ? (n < 0 ? ' − ' : ' + ') : n < 0 ? '−' : ''}${dv(Math.abs(n), d)}`; }).join('');
 
@@ -123,6 +120,7 @@ function eksikHtml(tekneler) {
   const fiyatsiz = V.alim.filter((a) => !a.taslak && a.tutarsiz);
   if (fiyatsiz.length) l.push([`#/satinalma/${fiyatsiz[0].kod}`, 'Gelen malın tutarı', esc(fiyatsiz.map((a) => a.kod).join(', '))]);
   if (!ayar('satinalmaci_tel') && !ayar('satinalmaci_eposta')) l.push(['#/ayarlar', 'Satın almacının WhatsApp numarası ya da e-postası', 'Yazınca talep doğrudan ona açılır.']);
+  if (bildirimYok()) l.push(['#/kurulum', 'Bu telefona bildirim', 'Her sabah ödemeler, alacaklar ve kur gelsin.']);
   const yedek = ayar('son_yedek');
   if (!yedek || yedek.slice(0, 10) < gunEkle(V.h.today, -7)) l.push(['#/ayarlar', yedek ? 'Yeni yedek' : 'İlk yedek', yedek ? `Son yedek ${gunAy(yedek.slice(0, 10))}.` : 'Bütün kayıtlar tek Excel dosyasına iner.']);
   if (!l.length) return '<div class="kutu dolgu">Eksik bilgi yok.</div>';
