@@ -180,7 +180,7 @@ tr.ara-toplam td { font-weight: 700; background: #F7F9FB !important; }
 .grup > .liste { border-top: 0; border-radius: 0 0 var(--r) var(--r); }
 .kalem { padding: 5px 13px; border-top: 1px solid var(--cizgi-acik); display: flex; gap: 10px; align-items: center; cursor: pointer; min-height: 42px; }
 .liste > .kalem:first-child { border-top: 0; }
-.kalem[data-kalem]:hover, .kalem[data-har]:hover, .kalem[data-plan]:hover, .kalem[data-mal]:hover, .kalem[data-git]:hover, a.kalem:hover, button.kalem:hover { background: #F5F8FA; }
+.kalem[data-kalem]:hover, .kalem[data-har]:hover, .kalem[data-plan]:hover, .kalem[data-mal]:hover, .kalem[data-git]:hover, .kalem[data-duzenli]:hover, .kalem[data-kart]:hover, a.kalem:hover, button.kalem:hover { background: #F5F8FA; }
 .kalem > .esnek { flex: 1; min-width: 0; }
 .kalem .ad { font-weight: 600; font-size: 14px; }
 .kalem .fiyat { white-space: nowrap; }

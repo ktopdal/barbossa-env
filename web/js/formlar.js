@@ -1,7 +1,8 @@
 // Barbossa ERP - kayıt pencereleri: para girişi, ödeme, plan, tekne siparişi, maliyet
-import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, sayiOku, sayiYaz } from './ortak.js';
-import { V, PIYASA, katAdi, kalemKisa, bugun, gunEUR, gunKur, harEUR, kurYaz, dv, tTarih, tedAnahtar, tedAd, ekOdemesi, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
+import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, sayiOku, sayiYaz, sade } from './ortak.js';
+import { V, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunKur, harEUR, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
 import { tedarikciSec } from './tedarikci.js';
+import { duzenliPenceresi } from './duzenli.js';
 
 // Alan: { k, l, t: 'sayi'|'tarih'|'secim'|'uzun'|'onay'|'ted' (tedarikçi seçimi), s: seçenekler, sayi: seçilen değer sayıdır, zorunlu, ipucu, yan: sonraki alanla yan yana, ek: "Ayrıntılar" altında }
 export function formModal(baslikMetni, alanlar, kayit, kaydet, sil, { alt = '', hazir, dugme = 'Kaydet', silYazi = 'Sil', silSor = 'Silinsin mi? Değişiklik geçmişinden geri alabilirsin.' } = {}) {
@@ -12,7 +13,7 @@ export function formModal(baslikMetni, alanlar, kayit, kaydet, sil, { alt = '', 
     if (a.t === 'tarih') return `<input ${id} type="date" value="${esc(v)}">`;
     if (a.t === 'sayi') return `<input ${id} inputmode="decimal" autocomplete="off" value="${esc(sayiYaz(v))}">`;
     if (a.t === 'ted') return `<button type="button" class="sec-alan ${v ? '' : 'bosta'}" data-ted="${a.k}"><span>${esc(v ? tedAd(v) : a.bos || 'Seç')}</span>${ikon('asagi', 15)}</button><input type="hidden" ${id} value="${esc(v)}">`;
-    return `<input ${id} value="${esc(v)}" autocomplete="off">`;
+    return `<input ${id} value="${esc(v)}" autocomplete="off" ${a.oneri ? `list="f-${a.k}-l"` : ''}>${a.oneri ? `<datalist id="f-${a.k}-l">${a.oneri.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : ''}`;
   };
   const alan = (a) => (a.t === 'onay'
     ? `<label class="satir" data-alan="${a.k}"><input type="checkbox" id="f-${a.k}" ${kayit[a.k] ? 'checked' : ''}> ${esc(a.l)}</label>`
@@ -64,7 +65,10 @@ export function hareketFormu(h, sonra) {
   const yeni = !h.id, giris = h.yon === 'giris';
   const plan = h.plan_id ? V.plan.find((p) => p.id === h.plan_id) : null;
   const [, bt, bn] = (h.belge || '').match(/^(Fatura|Resmî makbuz|Diğer)?(?: · )?(.*)$/) || [];
-  h = { ...h, belge_tur: bt || (bn ? 'Diğer' : ''), belge_no: bn || '', plani_kapat: !!h._planiKapat };
+  // Düzenli bir ödemenin vadesine bağlıysa: işaret notta görünmez, kaydederken yerine konur
+  const isaret = notIsareti(h.notlar), [, dk, dv_] = isaret.split(':'), duz = dk ? V.duzenli.find((d) => d.key === dk) : null, duzVade = duz?.vadeler.find((x) => x.v === dv_);
+  h = { ...h, notlar: notMetni(h.notlar), belge_tur: bt || (bn ? 'Diğer' : ''), belge_no: bn || '', plani_kapat: isaret && !yeni ? !/:kismi$/.test(isaret) : !!h._planiKapat };
+  const duzenliEs = (y) => (yeni && !giris && !isaret && !plan && y.kategori !== 'Personel' ? V.duzenli.find((d) => d.sonraki && sade(d.ad) === sade(y.karsi_taraf)) : null);
   const tutar = [{ k: 'tutar', l: giris ? 'Gelen tutar' : 'Ödenen tutar', t: 'sayi', zorunlu: true, yan: true },
     { k: 'doviz', l: 'Para birimi', t: 'secim', s: DOVIZLER.map((d) => [d, SIMGE[d]]) }];
   const gun = [{ k: 'tarih', l: 'Tarih', t: 'tarih', zorunlu: true, yan: true },
@@ -82,11 +86,11 @@ export function hareketFormu(h, sonra) {
     { k: 'karsi_taraf', l: 'Kimden, ne için', ek: true }, { ...tur, ek: true }, ...belge,
     { k: 'tl_karsiligi', l: 'Bozdurulan TL (yalnız € ve $ girişinde)', t: 'sayi', ek: true }, ...son,
   ] : [
-    { k: 'karsi_taraf', l: 'Kime, ne için', zorunlu: true },
+    { k: 'karsi_taraf', l: 'Kime, ne için', zorunlu: true, oneri: [...new Set([...V.personel.map((p) => p.ad), ...V.duzenli.filter((d) => d.sonraki).map((d) => d.ad), ...V.hareket.filter((x) => x.yon === 'cikis').slice(0, 60).map((x) => x.karsi_taraf).filter(Boolean)])] },
     ...tutar,
     { ...tur, yan: true }, { k: 'siparis_id', l: 'Tekne', t: 'secim', s: tekneSecenek(), sayi: true },
     ...gun,
-    ...(plan ? [{ k: 'plani_kapat', l: `Plandaki "${plan.kalem || plan.kategori}" satırı bununla kapansın`, t: 'onay' }] : []),
+    ...(plan ? [{ k: 'plani_kapat', l: `Plandaki "${plan.kalem || plan.kategori}" satırı bununla kapansın`, t: 'onay' }] : isaret ? [{ k: 'plani_kapat', l: `${gunAy(duzVade?.gun || dv_)} ödemesi bununla kapansın`, t: 'onay' }] : []),
     { k: 'sozlesme_dovizinde', l: 'Euro karşılığı', t: 'sayi', ek: true, ipucu: 'Boş bırakırsan ödeme gününün Merkez Bankası satış kuruyla hesaplanır. Alım euro üzerinden anlaşıldıysa o tutarı yaz.' },
     ...belge, { k: 'tl_karsiligi', l: 'TL karşılığı (yalnız € ve $ ödemede)', t: 'sayi', ek: true }, ...son,
   ];
@@ -103,6 +107,11 @@ export function hareketFormu(h, sonra) {
     if (y.doviz === 'EUR') y.sozlesme_dovizinde = null;
     else if (y.sozlesme_dovizinde == null || (eski != null && Math.abs(y.sozlesme_dovizinde - eski) < 0.005)) y.sozlesme_dovizinde = gunEUR(y.tutar, y.doviz, y.tarih);
     const { belge_tur, belge_no, plani_kapat, ...alan } = y;
+    // Kira, elektrik gibi bir düzenli ödeme elle yazıldıysa sıradaki günü onunla kapanır
+    const dz = duzenliEs(y), kisi = !giris && V.personel.find((p) => sade(p.ad) === sade(y.karsi_taraf));
+    if (dz || (kisi && y.kategori === 'Personel')) alan.karsi_taraf = (dz || kisi).ad; // listedeki yazılışıyla
+    if (isaret) alan.notlar = `${alan.notlar} [${isaret.replace(/:kismi$/, '')}${plani_kapat ? '' : ':kismi'}]`.trim();
+    else if (dz) alan.notlar = `${alan.notlar} [duzenli:${dz.key}:${dz.sonraki.v}${dz.sonraki.kalan && !dz.tahmini && y.doviz === dz.doviz && y.tutar < dz.sonraki.kalan - 0.005 ? ':kismi' : ''}]`.trim();
     const kayit = { ...alan, yon, belge: [belge_tur, belge_no].filter(Boolean).join(' · '), plan_id: h.plan_id ?? null };
     const r = yeni ? await sb.from('nakit_hareketleri').insert(kayit) : await sb.from('nakit_hareketleri').update(kayit).eq('id', h.id);
     hataVarsa(r.error);
@@ -110,21 +119,32 @@ export function hareketFormu(h, sonra) {
     bildir('Kaydedildi');
     sonra(kayit);
   }, yeni ? null : async () => { hataVarsa((await sb.from('nakit_hareketleri').delete().eq('id', h.id)).error); bildir('Silindi'); sonra(); }, {
+    alt: yeni || giris ? '' : `<p class="soluk" style="margin:3px 0 0">${/İade edildi/.test(h.notlar) ? 'Bu ödeme iade edildi; ikisi birbirini götürür.' : `Para geri geldiyse: <button type="button" class="metin-btn ic" style="font-size:12px" id="h-iade" data-kapat>iade geldi</button>`}</p>`,
     hazir(m, oku) {
       const y = oku(), kutu = $('#f-canli', m);
+      const iade = $('#h-iade', m);
+      if (iade) iade.onclick = () => iadePenceresi(h, isaret, sonra);
       const tahsilat = giris && y.siparis_id;
+      // Ad personelden ya da düzenli ödemelerdense türü kendiliğinden gelir (elle değiştirilmediyse)
+      const turu = $('#f-kategori', m), dz = duzenliEs(y), kisi = !giris && y.karsi_taraf && V.personel.some((p) => sade(p.ad) === sade(y.karsi_taraf));
+      turu.onchange = () => { turu.dataset.elle = '1'; };
+      if (yeni && !giris && !turu.dataset.elle && y.kategori === 'Genel gider') { const t = kisi ? 'Personel' : dz?.kategori; if (t && t !== y.kategori) { turu.value = t; y.kategori = t; } }
+      const kapatir = dz && y.kategori !== 'Personel' ? `Düzenli ödemelerden ${gunAy(dz.sonraki.gun)} günlük ${dz.ad} bununla kapanır. ` : '';
       // Plandaki tutarın azı ödendiyse satır açık kalsın (elle değiştirilmediyse)
       const kutucuk = $('#f-plani_kapat', m);
       if (kutucuk) {
         kutucuk.onchange = () => { kutucuk.dataset.elle = '1'; };
-        if (!kutucuk.dataset.elle && plan._kalan && y.doviz === plan.doviz) kutucuk.checked = !(y.tutar < plan._kalan - 0.005);
+        if (plan) { if (!kutucuk.dataset.elle && plan._kalan && y.doviz === plan.doviz) kutucuk.checked = !(y.tutar < plan._kalan - 0.005); }
+        else if (yeni && !kutucuk.dataset.elle && duzVade?.kalan && y.doviz === duz.doviz) kutucuk.checked = duz.tahmini || !(y.tutar < duzVade.kalan - 0.005);
       }
       const el = $('[data-alan="sozlesme_dovizinde"]', m);
       el.hidden = y.doviz === 'EUR' || (giris && !tahsilat);
       if (tahsilat && y.tutar && y.sozlesme_dovizinde && y.doviz === 'TRY') { kutu.textContent = `Borçtan ${dv(y.sozlesme_dovizinde)} düşer. Alınan kur ${kurYaz(y.tutar / y.sozlesme_dovizinde)}`; return; }
       if (!tahsilat && y.tutar && y.doviz !== 'EUR' && y.tarih) {
         const g = gunKur(y.tarih), e = gunEUR(y.tutar, y.doviz, y.tarih);
-        kutu.textContent = e == null ? 'Bu günün kuru bulunamadı; euro karşılığını Ayrıntılar altına yaz.' : `${dv(e)} eder (${tTarih(g.gun)} satış kuru, 1 € = ${kurYaz(g.EUR)} TL)`;
+        if (!giris && y.kategori === 'Personel' && V.personel.length && y.karsi_taraf && !kisi) { kutu.textContent = 'Personel listesinde bu ad yok; kimsenin alacağından düşmez.'; return; }
+        if (!giris && y.kanal === 'Kredi kartı') { kutu.textContent = `${kapatir}Kasadan düşmez, kart borcuna yazılır${e == null ? '' : ` (${dv(e)})`}. Ekstreyi ödeyince kasadan düşer.`; return; }
+        kutu.textContent = e == null ? 'Bu günün kuru bulunamadı; euro karşılığını Ayrıntılar altına yaz.' : `${kapatir}${dv(e)} eder (${tTarih(g.gun)} satış kuru, 1 € = ${kurYaz(g.EUR)} TL)`;
         return;
       }
       kutu.textContent = '';
@@ -133,6 +153,19 @@ export function hareketFormu(h, sonra) {
 }
 export const paraGirisi = (sonra, ek = {}) => hareketFormu({ tarih: bugun(), yon: 'giris', kategori: 'Sipariş tahsilatı', doviz: 'TRY', kanal: 'Banka', ...ek }, sonra);
 export const odeme = (sonra, ek = {}) => hareketFormu({ tarih: bugun(), yon: 'cikis', kategori: 'Genel gider', doviz: 'TRY', ...ek }, sonra);
+export const kartOdemesi = (sonra) => odeme(sonra, { kategori: KART_ODEME, karsi_taraf: 'Kredi kartı ekstresi', tutar: V.h.kartTL > 0 ? V.h.kartTL : null, kanal: 'Banka' });
+
+// Geri gelen para: aynı ad, aynı yer, aynı tutarla giriş yazılır; tamamı geldiyse ödemenin etkisi sıfırlanır
+function iadePenceresi(h, isaret, sonra) {
+  formModal(`${h.karsi_taraf || katAdi(h.kategori)}, iade`, [{ k: 'tutar', l: `Geri gelen tutar (${SIMGE[h.doviz]})`, t: 'sayi', zorunlu: true, yan: true }, { k: 'tarih', l: 'Geldiği gün', t: 'tarih', zorunlu: true }], { tutar: h.tutar, tarih: bugun() }, async (y) => {
+    if (!(y.tutar > 0) || y.tutar > Number(h.tutar) + 0.005) throw alanHatasi(`En çok ${dv(h.tutar, h.doviz)} olabilir`, 'tutar');
+    const e = harEUR(h), oran = y.tutar / Number(h.tutar);
+    hataVarsa((await sb.from('nakit_hareketleri').insert({ tarih: y.tarih, yon: 'giris', kategori: 'İade', karsi_taraf: h.karsi_taraf, kanal: h.kanal || '', doviz: h.doviz, tutar: y.tutar, sozlesme_dovizinde: h.doviz === 'EUR' || e == null ? null : Math.round(e * oran * 100) / 100, tl_karsiligi: h.doviz === 'TRY' ? y.tutar : h.tl_karsiligi != null ? Math.round(h.tl_karsiligi * oran * 100) / 100 : null, notlar: `${gunAy(h.tarih, true)} ödemesinin iadesi` })).error);
+    const metin = [h.notlar, `İade edildi, ${gunAy(y.tarih, true)}${oran < 0.9999 ? `, ${dv(y.tutar, h.doviz)}` : ''}`].filter(Boolean).join(' · ');
+    hataVarsa((await sb.from('nakit_hareketleri').update({ notlar: `${metin}${isaret ? ` [${isaret}]` : ''}` }).eq('id', h.id)).error);
+    bildir('İade yazıldı'); sonra();
+  }, null, { alt: `<p class="soluk" style="margin:3px 0 0">${tTarih(h.tarih)} günü ${dv(h.tutar, h.doviz)} ödenmişti. ${h.kanal === 'Kredi kartı' ? 'Kart borcundan düşer.' : 'Kasaya geri eklenir.'}</p>`, dugme: 'İadeyi yaz' });
+}
 
 // ------------------------------------------------------------------ plan (taksit, ödeme)
 export function planFormu(p, sonra) {
@@ -184,27 +217,28 @@ export function planListesi(baslikMetni, satirlar, sonra) {
     $$('[data-plan]', m).forEach((el) => (el.onclick = () => { kapat(); planPenceresi(planBul(el.dataset.plan), sonra); }));
   });
 }
+// Dokununca ne açılır: satın alma fişi, maliyet kalemi, personel, düzenli ödeme, kart ekstresi ya da plan satırı
+export const planHedef = (p) => (p._alim ? `data-git="#/satinalma/${p._alim}"` : p._maliyet ? `data-mal="${p._maliyet}"` : p._personel ? 'data-git="#/personel"' : p._duzenli ? `data-duzenli="${esc(p._duzenli)}"` : p._kart ? 'data-kart' : `data-plan="${p.id}"`);
 export function planSatir(p) {
   const tekne = V.siparisler.find((s) => s.id === p.siparis_id)?.ad;
   const gec = p.vade && p.vade < V.h.today && p._kalan > 0;
-  const hedef = p._alim ? `data-git="#/satinalma/${p._alim}"` : p._maliyet ? `data-mal="${p._maliyet}"` : `data-plan="${p.id}"`;
-  return `<div class="kalem" ${hedef} role="button" tabindex="0"><div class="esnek"><div class="ad">${esc(p.kalem || p.kategori)}</div>
-    <div class="soluk">${[p.vade ? tTarih(p.vade) : 'Günü yazılmadı', katAdi(p.kategori), tekne, !['bekliyor', 'kesin'].includes(p.durum) ? PLAN_DURUM[p.durum] : ''].filter(Boolean).map(esc).join(' · ')}${gec ? ' · <span class="gec">gecikti</span>' : ''}</div></div>
+  return `<div class="kalem" ${planHedef(p)} role="button" tabindex="0"><div class="esnek"><div class="ad">${esc(p.kalem || p.kategori)}</div>
+    <div class="soluk">${[p.vade ? tTarih(p.vade) : 'Günü yazılmadı', katAdi(p.kategori), tekne, p._alt, !['bekliyor', 'kesin'].includes(p.durum) ? PLAN_DURUM[p.durum] : ''].filter(Boolean).map(esc).join(' · ')}${gec ? ` · <span class="gec">${p._alt === 'karttan' ? 'çekildi mi?' : 'gecikti'}</span>` : ''}</div></div>
     <div class="sag fiyat">${p.tutar == null ? '<span class="rozet uyari">Tutar yaz</span>' : `<b class="${p.yon === 'giris' ? 'arti' : ''}">${p.yon === 'giris' ? '+' : '−'}${dv(p._kalan, p.doviz)}</b>`}
     ${p.tutar != null && Math.abs(p._kalan - Number(p.tutar)) > 0.005 ? `<div class="soluk">${dv(p.tutar, p.doviz)} üzerinden</div>` : ''}${p.doviz !== 'EUR' && p._eur ? `<div class="soluk">${dv(p._eur)}</div>` : ''}</div></div>`;
 }
 
 // Eski kayıtlardaki "Sipariş S261229-1" notu da satın alma diye görünür
-export const notYaz = (n) => (n || '').replace(/^Sipariş (S\d{6}-\d+)/, 'Satın alma $1');
-export function hareketSatir(h, { teknesiz = false } = {}) {
+export const notYaz = (n) => notMetni(n).replace(/^Sipariş (S\d{6}-\d+)/, 'Satın alma $1');
+export function hareketSatir(h, { teknesiz = false, tl = false } = {}) {
   const e = harEUR(h), giris = h.yon === 'giris', tahsilat = giris && h.siparis_id;
   const kurdan = h.doviz === 'TRY' && !tahsilat && e != null && gunKur(h.tarih) && Math.abs(e - gunEUR(h.tutar, h.doviz, h.tarih)) < 0.02;
   const tekne = teknesiz ? '' : V.siparisler.find((s) => s.id === h.siparis_id)?.ad;
   return `<div class="kalem" data-har="${h.id}" role="button" tabindex="0"><div class="esnek"><div class="ad">${esc(h.yon === 'cikis' && tedAnahtar(h.karsi_taraf) === 'piyasa' && h.karsi_taraf ? PIYASA : h.karsi_taraf || katAdi(h.kategori))}</div>
-    <div class="soluk">${[tTarih(h.tarih), teknesiz && tahsilat ? '' : katAdi(h.kategori), tekne, h.kanal, teknesiz && tahsilat ? '' : notYaz(h.notlar)].filter(Boolean).map(esc).join(' · ')}</div></div>
-    <div class="sag fiyat"><b class="${giris ? 'arti' : ''}">${giris ? '+' : '−'}${e != null ? dv(e) : dv(h.tutar, h.doviz)}</b>
-    ${h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)}</div>` : ''}
-    ${tahsilat && h.doviz === 'TRY' && e ? `<div class="soluk">Alınan kur ${kurYaz(h.tutar / e)}</div>` : kurdan ? `<div class="soluk">Kur ${kurYaz(gunKur(h.tarih).EUR)}</div>` : ''}</div></div>`;
+    <div class="soluk">${[tTarih(h.tarih), tl || (teknesiz && tahsilat) ? '' : katAdi(h.kategori), tekne, h.kanal, teknesiz && tahsilat ? '' : notYaz(h.notlar)].filter(Boolean).map(esc).join(' · ')}</div></div>
+    <div class="sag fiyat"><b class="${giris ? 'arti' : ''}">${tl ? dv(h.tutar, h.doviz) : `${giris ? '+' : '−'}${e != null ? dv(e) : dv(h.tutar, h.doviz)}`}</b>
+    ${tl ? (h.doviz !== 'EUR' && e != null ? `<div class="soluk">${dv(e)}</div>` : '') : h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)}</div>` : ''}
+    ${tl ? '' : tahsilat && h.doviz === 'TRY' && e ? `<div class="soluk">Alınan kur ${kurYaz(h.tutar / e)}</div>` : kurdan ? `<div class="soluk">Kur ${kurYaz(gunKur(h.tarih).EUR)}</div>` : ''}</div></div>`;
 }
 
 // ------------------------------------------------------------------ tekne siparişi
@@ -292,11 +326,13 @@ export function eksikTutarlar(sonra) {
         if (!el.value.trim()) continue;
         const t = sayiOku(el.value);
         if (t == null || t < 0) { bildir('Sayı olarak yaz: ' + el.value, true); el.focus(); return; }
-        is.push(sb.from('nakit_plan').update({ tutar: t, doviz: $(`[data-d="${el.dataset.i}"]`, m).value }).in('id', l[el.dataset.i][1].map((p) => p.id)));
+        const doviz = $(`[data-d="${el.dataset.i}"]`, m).value, ps = l[el.dataset.i][1], plan = ps.filter((p) => !p._duzenli).map((p) => p.id);
+        if (plan.length) is.push(() => sb.from('nakit_plan').update({ tutar: t, doviz }).in('id', plan));
+        for (const k of new Set(ps.filter((p) => p._duzenli).map((p) => p._duzenli.split('|')[0]))) is.push(async () => { await kayitYaz('duzenli:', { ...V.duzenli.find((d) => d.key === k).kayit, tutar: t, doviz }); return {}; });
       }
       if (!is.length) return bildir('En az bir tutar yaz', true);
       e.target.disabled = true;
-      try { (await Promise.all(is)).forEach((r) => hataVarsa(r.error)); kapat(); bildir('Tutarlar kaydedildi'); sonra(); } catch { e.target.disabled = false; }
+      try { (await Promise.all(is.map((f) => f()))).forEach((r) => hataVarsa(r.error)); kapat(); bildir('Tutarlar kaydedildi'); sonra(); } catch { e.target.disabled = false; }
     };
   });
 }
@@ -313,4 +349,6 @@ export function baglaSatirlar(kok, yenile) {
   bagla('[data-mal]', (el) => maliyetFormu({ ...V.maliyet.find((m) => m.id === Number(el.dataset.mal)) }, yenile));
   bagla('[data-git]', (el) => (location.hash = el.dataset.git));
   bagla('[data-topluca]', () => eksikTutarlar(yenile));
+  bagla('[data-duzenli]', (el) => duzenliPenceresi(el.dataset.duzenli, yenile));
+  bagla('[data-kart]', () => kartOdemesi(yenile));
 }

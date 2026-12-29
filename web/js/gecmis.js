@@ -1,22 +1,27 @@
 // Barbossa ERP - değişiklik geçmişi: ne, ne zaman değişti; yanlış olan geri alınır
 import { sb, D, $, $$, icerik, esc, ikon, adetFmt, baslik, bekci, bildir, hataVarsa, sade, gezinti, genisYazi } from './ortak.js';
-import { V, yukle, kalemAyir, dv, gunAy, sipAd, bugun, gunEkle, katAdi, PLAN_DURUM } from './veri.js';
+import { V, yukle, kalemAyir, dv, gunAy, sipAd, bugun, gunEkle, katAdi, ayYaz, notMetni, SIKLIK, PLAN_DURUM } from './veri.js';
 import { anahtarAlani } from './gunluk.js';
 import { ASAMA } from './musteri.js';
 
 const ALAN = { ad: 'Ad', model: 'Model', motor: 'Motor', sozlesme_bedeli: 'Sözleşme', onceden_alinan: 'Önceden alınan', acilis_alacagi: 'Başlangıç alacağı', teslim_hedefi: 'Teslim', notlar: 'Not', acilis_notu: 'Açılış notu', motor_maliyeti: 'Motor alış fiyatı', para_birimi: 'Para birimi',
   kalem: 'Adı', karsi_taraf: 'Kime ya da kimden', tutar: 'Tutar', doviz: 'Para birimi', vade: 'Gün', tarih: 'Tarih', kategori: 'Tür', kanal: 'Nereden', belge: 'Belge', siparis_id: 'Tekne', sozlesme_dovizinde: 'Euro karşılığı', durum: 'Durum', ozel_kur: 'Özel kur', yon: 'Yön',
   urun: 'Ürün', marka: 'Marka, ölçü', tedarikci: 'Tedarikçi', miktar: 'Miktar', birim: 'Birim', plan_birim: 'Birim fiyat', plan_toplam: 'Plan', gerceklesen: 'Gerçekleşen €', odenen: 'Ödenen', kalan_odeme: 'Kalan ödeme', odeme_gunu: 'Ödeme günü', hazir: 'Gelen / hazır', hedef: 'Hedef', bolum: 'Bölüm', sistem: 'Kaynak', kod: 'Kod',
-  aciklama: 'Bilgi', adet: 'Miktar', tedarikci_kodu: 'Tedarikçi kodu', grup_id: 'Ürün grubu', birim_fiyat: 'Birim fiyat', fiyat: 'Toplam', aktif: 'Kullanımda', sira: 'Sıra', tel: 'Telefon', yetkili: 'Yetkili', eposta: 'E-posta', iban: 'IBAN', urunler: 'Ne alıyoruz', liste: 'Liste türü', tur: 'Ürün türü', olcu: 'Ölçü', yer: 'Yer', adres: 'Adres', not: 'Not', asama: 'Aşama', teklif: 'Teklif', takip: 'Aranacak gün', kaynak: 'Nereden geldi', vergi: 'Vergi', siparisler: 'Siparişi', deger: 'Değer' };
+  aciklama: 'Bilgi', adet: 'Miktar', tedarikci_kodu: 'Tedarikçi kodu', grup_id: 'Ürün grubu', birim_fiyat: 'Birim fiyat', fiyat: 'Toplam', aktif: 'Kullanımda', sira: 'Sıra', tel: 'Telefon', yetkili: 'Yetkili', eposta: 'E-posta', iban: 'IBAN', urunler: 'Ne alıyoruz', liste: 'Liste türü', tur: 'Ürün türü', olcu: 'Ölçü', yer: 'Yer', adres: 'Adres', not: 'Not', asama: 'Aşama', teklif: 'Teklif', takip: 'Aranacak gün', kaynak: 'Nereden geldi', vergi: 'Vergi', siparisler: 'Siparişi', deger: 'Değer',
+  gorev: 'Görevi', maaslar: 'Aylık maaş', basla: 'İlk ayı', bitis: 'Bitişi', devreden: 'Geçmişten kalan', aylar: 'Farklı aylar', siklik: 'Ne sıklıkta', ilk: 'Başladığı gün', tahmini: 'Ortalama tutar', gunler: 'Farklı günler' };
 const GIZLI = new Set(['sira', 'tl_karsiligi', 'acilis', 'plan_id', 'gerceklesen', 'sayfa_id']);
-const degerYaz = (k, v) => (v == null || v === '' ? 'boş' : /^\d{4}-\d\d-\d\d$/.test(v) ? gunAy(v, true) : k === 'siparis_id' ? sipAd(v) || 'yok' : k === 'siparisler' ? v.map(sipAd).join(', ') || 'yok' : k === 'grup_id' ? D.gruplar.find((g) => g.id === v)?.ad || v : k === 'asama' ? ASAMA[v] || v : k === 'durum' ? PLAN_DURUM[v] || v : k === 'kategori' ? katAdi(v) : k === 'doviz' ? { TRY: 'TL', EUR: '€', USD: '$' }[v] || v : typeof v === 'number' ? adetFmt(v) : typeof v === 'boolean' ? (v ? 'evet' : 'hayır') : String(v).length > 70 ? String(v).slice(0, 70) + '…' : String(v));
+// Maaş, farklı ay ve farklı gün listeleri okunur yazılır
+const LISTE = { maaslar: (v) => v.map((x) => `${dv(x.tutar, 'TRY')} (${ayYaz(x.ay)})`), aylar: (v) => Object.entries(v).map(([a, x]) => `${ayYaz(a)} ${dv(x.tutar, 'TRY')}`), gunler: (v) => Object.entries(v).map(([g, x]) => `${gunAy(g)} ${[x.atla ? 'atlandı' : '', x.tutar != null ? adetFmt(x.tutar) : '', x.gun ? gunAy(x.gun) + ' oldu' : ''].filter(Boolean).join(', ')}`) };
+const degerYaz = (k, v) => (v == null || v === '' ? 'boş' : LISTE[k] ? LISTE[k](v).join(', ') || 'yok' : k === 'notlar' ? notMetni(v).slice(0, 70) || 'boş' : /^\d{4}-\d\d$/.test(v) ? ayYaz(v) : k === 'siklik' ? SIKLIK[v] || v : /^\d{4}-\d\d-\d\d$/.test(v) ? gunAy(v, true) : k === 'siparis_id' ? sipAd(v) || 'yok' : k === 'siparisler' ? v.map(sipAd).join(', ') || 'yok' : k === 'grup_id' ? D.gruplar.find((g) => g.id === v)?.ad || v : k === 'asama' ? ASAMA[v] || v : k === 'durum' ? PLAN_DURUM[v] || v : k === 'kategori' ? katAdi(v) : k === 'doviz' ? { TRY: 'TL', EUR: '€', USD: '$' }[v] || v : typeof v === 'number' ? adetFmt(v) : typeof v === 'boolean' ? (v ? 'evet' : 'hayır') : String(v).length > 70 ? String(v).slice(0, 70) + '…' : String(v));
+// Nota yazı eklendiyse yalnız eklenen gösterilir
+const notEki = (k, o, s) => { if (k !== 'notlar' || !notMetni(o)) return ''; const a = notMetni(o), b = notMetni(s); return b.length > a.length && b.startsWith(a) ? esc(`eklendi, ${b.slice(a.length).replace(/^[\s·]+/, '')}`) : ''; };
 const json = (x) => { try { return JSON.parse(x || '{}'); } catch { return {}; } };
 const ASAMA_AD = (n) => (n == null ? 'girilmedi' : Number(n) >= 1 ? 'bitti' : Number(n) > 0 ? 'sürüyor' : 'başlamadı');
 
 // Kayıt -> [alan, eski, yeni] farkları
 function farklar(x, k) {
   let o = x.o || {}, s = x.s || {};
-  if (k.t === 'nakit_ayarlar' && /^(tedarikci|musteri):/.test(String(x.k))) { o = json(o.deger); s = json(s.deger); }
+  if (k.t === 'nakit_ayarlar' && /^(tedarikci|musteri|personel|duzenli):/.test(String(x.k))) { o = json(o.deger); s = json(s.deger); }
   if (k.t === 'kalemler') { const ac = (y) => { if (!('aciklama' in y) && !('durum' in y)) return y; const { aciklama, durum, ...z } = y, { liste, tur, marka, olcu, yer } = kalemAyir({ aciklama }); return { ...z, ...('aciklama' in y ? { liste, tur, marka, olcu, yer } : {}), ...('durum' in y ? { not: durum } : {}) }; }; o = ac(o); s = ac(s); }
   return [...new Set([...Object.keys(o), ...Object.keys(s)])].filter((a) => !GIZLI.has(a) && JSON.stringify(o[a] ?? null) !== JSON.stringify(s[a] ?? null) && !(o[a] == null && s[a] === '') && !(o[a] === '' && s[a] == null)).map((a) => [a, o[a], s[a]]);
 }
@@ -24,8 +29,8 @@ function farklar(x, k) {
 function anlat(k) {
   const x = k.l[0] || {}, b = { ...x.b, ...x.o, ...x.s }, s = x.s || {}, n = k.n, sil = k.i === 'sil', ekle = k.i === 'ekle', yalniz = (f) => k.i === 'degis' && k.l.every((y) => Object.keys(y.s).every((z) => z === f)), adlar = (f, cok) => { const l = [...new Set(k.l.map((y) => ({ ...y.b, ...y.o, ...y.s })[f]).filter(Boolean))]; return l.length > 4 ? `${l.slice(0, 3).join(', ')} ve ${n - 3} ${cok} daha` : l.join(', '); };
   if (k.t === 'yedek') return { ne: 'Yedekten dönüldü', ad: `${x.ad || ''}, ${n} kayıt`, bolum: 'ayar' };
-  if (k.t === 'nakit_hareketleri') return { ne: `${/^Ek masraf/.test(b.notlar || '') ? 'Ek masraf' : b.yon === 'giris' ? 'Para girişi' : 'Ödeme'}${ekle ? '' : sil ? ' silindi' : ' düzeltildi'}`, ad: k.l.map((y) => { const z = { ...y.b, ...y.o, ...y.s }; return [z.karsi_taraf || katAdi(z.kategori), z.tutar != null ? dv(z.tutar, z.doviz) : ''].filter(Boolean).join(', '); }).join('; '), yer: b.siparis_id ? sipAd(b.siparis_id) : '', bolum: 'para', git: '#/nakit/hareket' };
-  if (k.t === 'nakit_plan') return { ne: `${b.yon === 'giris' ? 'Beklenen tahsilat' : 'Planlı ödeme'} ${ekle ? 'eklendi' : sil ? 'silindi' : yalniz('durum') && s.durum === 'odendi' ? 'kapandı' : 'değişti'}`, ad: adlar('kalem', 'satır') || katAdi(b.kategori), yer: b.siparis_id ? sipAd(b.siparis_id) : '', bolum: 'para', git: `#/nakit/plan/${b.yon === 'cikis' ? 2 : 1}`, duz: yalniz('durum') };
+  if (k.t === 'nakit_hareketleri') return { ne: `${/^Ek masraf/.test(b.notlar || '') ? 'Ek masraf' : b.kategori === 'İade' ? 'İade' : b.yon === 'giris' ? 'Para girişi' : b.kategori === 'Personel' ? 'Personele ödeme' : 'Ödeme'}${ekle ? '' : sil ? ' silindi' : ' düzeltildi'}`, ad: k.l.map((y) => { const z = { ...y.b, ...y.o, ...y.s }; return [z.karsi_taraf || katAdi(z.kategori), z.tutar != null ? dv(z.tutar, z.doviz) : ''].filter(Boolean).join(', '); }).join('; '), yer: b.siparis_id ? sipAd(b.siparis_id) : '', bolum: 'para', git: '#/nakit/hareket' };
+  if (k.t === 'nakit_plan') return { ne: `${b.yon === 'giris' ? 'Beklenen tahsilat' : 'Planlı ödeme'} ${ekle ? 'eklendi' : sil ? 'silindi' : yalniz('durum') && s.durum === 'odendi' ? 'kapandı' : yalniz('durum') && s.durum === 'iptal' ? 'iptal edildi' : 'değişti'}`, ad: adlar('kalem', 'satır') || katAdi(b.kategori), yer: b.siparis_id ? sipAd(b.siparis_id) : '', bolum: 'para', git: `#/nakit/plan/${b.yon === 'cikis' ? 2 : 1}`, duz: yalniz('durum') };
   if (k.t === 'siparisler') return { ne: `Sipariş ${ekle ? 'açıldı' : sil ? 'silindi' : 'değişti'}`, ad: b.ad, bolum: 'siparis', git: sil ? '' : `#/tekne/${x.k}` };
   if (k.t === 'maliyet_kalemleri') {
     const yer = b.siparis_id ? sipAd(b.siparis_id) : b.kapsam === 'satinalma' ? 'Genel' : b.model || '', ad = adlar('urun', 'ürün');
@@ -47,10 +52,12 @@ function anlat(k) {
   if (k.t === 'kalem_fiyatlari') { const u = V.kalemler?.find((y) => y.id === Number(x.k)); return { ne: 'Liste fiyatı değişti', ad: u?.urun || '', bolum: 'envanter', git: u ? `#/envanter/${u.sayfa_id}` : '#/envanter' }; }
   const ne = ekle ? 'eklendi' : sil ? 'silindi' : 'değişti';
   if (k.t === 'nakit_ayarlar') {
-    const a = String(x.k ?? b.anahtar ?? ''), v = json((x.s || x.o || {}).deger);
+    const a = String(x.k ?? b.anahtar ?? ''), kart = k.l.map((y) => json((y.s || y.o || {}).deger).ad).filter(Boolean), v = { ad: kart.length > 5 ? `${kart.slice(0, 4).join(', ')} ve ${kart.length - 4} kayıt daha` : kart.join(', ') };
     if (/^tedarikci:/.test(a)) return { ne: `Tedarikçi ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/tedarikciler' };
     if (/^musteri:/.test(a)) return { ne: `Müşteri ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/musteriler' };
-    return { ne: 'Ayar değişti', ad: { kabuk_notlari: 'kabuk notları', motor_notlari: 'motor notları', kur_eur: 'euro plan kuru', kur_usd: 'dolar plan kuru', satinalmaci_tel: 'satın almacının telefonu', satinalmaci_eposta: 'satın almacının e-postası', kasa_kesim: 'kasanın sayıldığı gün', plan_sonu: 'plan sonu' }[a] || a.replace(/_/g, ' '), bolum: 'ayar', git: '#/ayarlar' };
+    if (/^personel:/.test(a)) return { ne: `Personel kartı ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/personel' };
+    if (/^duzenli:/.test(a)) return { ne: `Düzenli ödeme ${ne}`, ad: v.ad || '', bolum: 'para', git: '#/nakit/duzenli' };
+    return { ne: 'Ayar değişti', ad: { kabuk_notlari: 'kabuk notları', motor_notlari: 'motor notları', kur_eur: 'euro plan kuru', kur_usd: 'dolar plan kuru', satinalmaci_tel: 'satın almacının telefonu', satinalmaci_eposta: 'satın almacının e-postası', kasa_kesim: 'kasanın sayıldığı gün', kart_gun: 'kart ekstresinin günü', plan_sonu: 'plan sonu' }[a] || a.replace(/_/g, ' '), bolum: 'ayar', git: '#/ayarlar' };
   }
   return { ne: `${{ sayfalar: 'Malzeme listesi', sayfa_notlari: 'Liste notu', paketler: 'Paket', urun_gruplari: 'Ürün grubu' }[k.t] || k.t} ${ne}`, ad: b.ad || b.kalem || '', bolum: 'envanter', git: '#/envanter' };
 }
@@ -79,7 +86,7 @@ async function sonradanDegisti(k) {
 }
 
 const S = { ara: '', tur: '' };
-const TUR = [['', 'Hepsi'], ['para', 'Para'], ['alim', 'Satın alma'], ['envanter', 'Envanter'], ['uretim', 'Üretim'], ['maliyet', 'Maliyet'], ['siparis', 'Siparişler'], ['kisi', 'Müşteri ve tedarikçi'], ['ayar', 'Ayarlar']];
+const TUR = [['', 'Hepsi'], ['para', 'Para'], ['alim', 'Satın alma'], ['envanter', 'Envanter'], ['uretim', 'Üretim'], ['maliyet', 'Maliyet'], ['siparis', 'Siparişler'], ['kisi', 'Müşteri, tedarikçi, personel'], ['ayar', 'Ayarlar']];
 export async function gorGecmis() {
   const gecerli = bekci();
   baslik('Değişiklik geçmişi', { geri: false, alt: genisYazi('Programda değiştirdiğin her şey burada kalır. Yanlış olanı geri alabilirsin.') });
@@ -99,7 +106,7 @@ export async function gorGecmis() {
     const g = []; // aynı dokunuşun kayıtları bir arada
     for (const k of l) { const y = g.find((z) => k.a && z[0].a === k.a); if (y) y.push(k); else g.push([k]); }
     const kel = sade(S.ara).split(' ').filter(Boolean);
-    const satirlar = g.map((ks) => { const a = ks.map(anlat), f = ks.flatMap((k, i) => (k.i === 'degis' && !a[i].duz ? k.l.flatMap((x) => farklar(x, k).map((y) => [k.n > 1 ? x.b?.urun || x.b?.ad || x.b?.kalem || '' : '', ...y])) : [])), b = birlestir([...a].reverse()); return { ks, a, b, f, yazi: sade(b.map((x) => `${x.yazi} ${x.yer || ''}`).join(' ') + ' ' + f.map((x) => x.map(String).join(' ')).join(' ')) }; })
+    const satirlar = g.map((ks) => { const a = ks.map(anlat), f = ks.flatMap((k, i) => (k.i === 'degis' && !a[i].duz ? k.l.flatMap((x) => farklar(x, k).map((y) => [k.t === 'nakit_ayarlar' ? (ks.length > 1 || k.n > 1 ? json(x.s?.deger).ad || '' : '') : k.n > 1 ? x.b?.urun || x.b?.ad || x.b?.kalem || '' : '', ...y])) : [])), b = birlestir([...a].reverse()); return { ks, a, b, f, yazi: sade(b.map((x) => `${x.yazi} ${x.yer || ''}`).join(' ') + ' ' + f.map((x) => x.map(String).join(' ')).join(' ')) }; })
       .filter((x) => (!S.tur || x.a.some((y) => y.bolum === S.tur)) && kel.every((w) => x.yazi.includes(w)));
     let gun = '';
     $('#g-liste').innerHTML = (satirlar.map((x, i) => {
@@ -107,7 +114,7 @@ export async function gorGecmis() {
       gun = iso;
       const alindi = x.ks.every((k) => k.g);
       return `${bas2}<div class="iz"><time>${String(z.getHours()).padStart(2, '0')}.${String(z.getMinutes()).padStart(2, '0')}</time><div class="esnek">${x.b.map((y) => `<div ${alindi ? 'style="text-decoration:line-through;color:var(--soluk)"' : ''}>${y.git ? `<a href="${y.git}" style="color:inherit">${esc(y.yazi)}</a>` : esc(y.yazi)}${y.yer ? `<span class="soluk"> · ${esc(y.yer)}</span>` : ''}</div>`).join('')}
-        ${x.f.length ? `<ul>${x.f.slice(0, 5).map(([ad, k, o, s]) => `<li>${ad ? esc(ad) + ', ' : ''}${esc(k === 'odenen' && x.a.some((y) => y.bolum === 'alim') ? 'Tutar' : ALAN[k] || k)}: ${esc(degerYaz(k, o))} → ${esc(degerYaz(k, s))}</li>`).join('')}${x.f.length > 5 ? `<li>ve ${x.f.length - 5} değişiklik daha</li>` : ''}</ul>` : ''}</div>
+        ${x.f.length ? `<ul>${x.f.slice(0, 5).map(([ad, k, o, s]) => `<li>${ad ? esc(ad) + ', ' : ''}${esc(k === 'odenen' && x.a.some((y) => y.bolum === 'alim') ? 'Tutar' : ALAN[k] || k)}: ${notEki(k, o, s) || `${esc(degerYaz(k, o))} → ${esc(degerYaz(k, s))}`}</li>`).join('')}${x.f.length > 5 ? `<li>ve ${x.f.length - 5} değişiklik daha</li>` : ''}</ul>` : ''}</div>
         ${alindi ? '<span class="soluk">Geri alındı</span>' : x.ks.every(alinabilir) ? `<button type="button" class="btn ikincil kucuk" data-geri="${i}">${ikon('geriAl', 15)}Geri al</button>` : ''}</div>`;
     }).join('') + (satirlar.length ? '</div>' : '')) || `<div class="kutu dolgu soluk">${l.length ? 'Bulunamadı.' : 'Henüz değişiklik yok. Bundan sonra yaptığın her kayıt burada görünecek.'}</div>`;
     if (!bitti) $('#g-liste').insertAdjacentHTML('beforeend', '<div class="dugmeler"><button type="button" class="btn ikincil" id="g-daha">Daha eskiler</button></div>');

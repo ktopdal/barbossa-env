@@ -122,7 +122,7 @@ export function modal(html, hazir, sinif = '') {
   arka.className = `modal-arka ${/^(genis|dar)$/.test(sinif) ? '' : sinif}`;
   arka.innerHTML = `<div class="modal ${sinif === 'genis' ? 'genis' : ''}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   const tus = (e) => { if (e.key === 'Escape' && arka === document.body.querySelector('.modal-arka:last-of-type')) kapat(); };
-  const kapat = () => { arka.remove(); document.removeEventListener('keydown', tus); if (onceki?.isConnected) onceki.focus?.({ preventScroll: true }); };
+  const kapat = () => { arka.remove(); document.removeEventListener('keydown', tus); if (onceki?.isConnected && !document.querySelector('.modal-arka')) onceki.focus?.({ preventScroll: true }); };
   // Yalnız dışarıda başlayıp dışarıda biten tıklama kapatır (yazı seçerken yanlışlıkla kapanmasın)
   let disarida = false;
   arka.addEventListener('pointerdown', (e) => { disarida = e.target === arka; });

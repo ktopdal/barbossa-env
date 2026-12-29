@@ -4,16 +4,17 @@ import { sb, D, gezinti, hataVarsa, hepsiniGetir, trBaslik, ekSi, sade } from '.
 
 export const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const GUNLER = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-export const GIRIS_KAT = ['Sipariş tahsilatı', 'Diğer kesin giriş', 'Yeni satış adayı', 'Diğer giriş'];
-export const CIKIS_KAT = ['Personel', 'Personel yükleri', 'Genel gider', 'Borç ödemesi', 'Vergi ve diğer', 'Teknelerin kalan yapımı',
+export const GIRIS_KAT = ['Sipariş tahsilatı', 'Diğer kesin giriş', 'Yeni satış adayı', 'Diğer giriş', 'İade'];
+export const KART_ODEME = 'Kredi kartı ödemesi';
+export const CIKIS_KAT = ['Personel', 'Personel yükleri', 'Genel gider', 'Abonelik', KART_ODEME, 'Borç ödemesi', 'Vergi ve diğer', 'Teknelerin kalan yapımı',
   'Sky 11 çizim, model ve kalıp', 'Malzeme / satınalma', 'Diğer çıkış'];
 export const OZET_SATIR = [
   ['Teknelerin kalan yapımı', ['Teknelerin kalan yapımı', 'Malzeme / satınalma']],
   ['Sky 11 çizim, model ve kalıp', ['Sky 11 çizim, model ve kalıp']],
   ['Net ücret ve mesai', ['Personel']],
   ['SGK, stopaj ve yan haklar', ['Personel yükleri']],
-  ['Atölye ve genel gider', ['Genel gider']],
-  ['Borç / çek / kredi ödemeleri', ['Borç ödemesi']],
+  ['Atölye ve genel gider', ['Genel gider', 'Abonelik']],
+  ['Borç / çek / kredi ödemeleri', ['Borç ödemesi', KART_ODEME]],
   ['Vergi ve diğer ödemeler', ['Vergi ve diğer', 'Diğer çıkış']],
 ];
 export const PLAN_DURUM = { bekliyor: 'Bekliyor', kesin: 'Kesin', opsiyonel: 'Opsiyonel', odendi: 'Gerçekleşti', iptal: 'İptal' };
@@ -22,7 +23,7 @@ export const SIMGE = { TRY: 'TL', EUR: '€', USD: '$' };
 
 export const PIYASA = 'Piyasa'; // tedarikçisi yazılmamış mal; listede sabit seçenek
 export const katAdi = (k) => (k === 'Malzeme / satınalma' ? 'Malzeme / satın alma' : k); // veritabanındaki eski yazım
-export const V = { ayar: {}, siparisler: [], plan: [], hareket: [], maliyet: [], kalemler: null, kurlar: {}, alim: [], ted: new Map(), h: null }; // yüklenen veri
+export const V = { ayar: {}, siparisler: [], plan: [], hareket: [], maliyet: [], kalemler: null, kurlar: {}, alim: [], ted: new Map(), personel: [], duzenli: [], h: null }; // yüklenen veri
 
 // ------------------------------------------------------------------ tarih
 export const bugun = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -30,6 +31,9 @@ export const gunEkle = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.s
 export const ayBasi = (iso) => iso.slice(0, 8) + '01';
 export const aySonu = (iso) => { const d = new Date(iso.slice(0, 8) + '01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); };
 export const ayAdi = (iso) => AYLAR[Number(iso.slice(5, 7)) - 1];
+// '2026-12' biçimindeki aylar
+export const ayEkle = (ay, n) => { const t = Number(ay.slice(0, 4)) * 12 + Number(ay.slice(5, 7)) - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };
+export const ayYaz = (ay) => `${ayAdi(ay)}${ay.slice(0, 4) === bugun().slice(0, 4) ? '' : ' ' + ay.slice(0, 4)}`;
 export const tTarih = (iso) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '–');
 export const tKisa = (iso) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '–');
 // 1 Ocak; bir yıldan uzak ya da istenirse 1 Mart 2027
@@ -91,7 +95,9 @@ export const harEUR = (h) => (h.sozlesme_dovizinde != null ? Number(h.sozlesme_d
   : h.yon === 'giris' && h.siparis_id ? null : gunEUR(h.tutar, h.doviz, h.tarih));
 // Tahsilatta anlaşılan kur (gelen TL / sayılan euro); yalnız bilgi, hiçbir hesapta kullanılmaz
 export const alinanKur = (h) => (h.yon === 'giris' && h.siparis_id && h.doviz === 'TRY' && harEUR(h) ? `Alınan kur ${kurYaz(h.tutar / harEUR(h))}` : '');
-export const resmiGiris = (h) => h.yon === 'giris' && ['Banka', 'Kredi kartı'].includes(h.kanal);
+export const resmiGiris = (h) => h.yon === 'giris' && h.kategori !== 'İade' && ['Banka', 'Kredi kartı'].includes(h.kanal);
+// Kartla ödenen kasadan çıkmaz, kart borcuna yazılır; ekstre ödenince kasadan çıkar
+export const kartli = (h) => h.kanal === 'Kredi kartı' && (h.yon === 'cikis' || h.kategori === 'İade');
 export const belgeli = (h) => /^(Fatura|Resmî makbuz)/.test(h.belge || '');
 // "Ocak / Net ücretler" -> "Net ücretler"
 const AY_BASI = new RegExp(`^(${AYLAR.join('|')})(\\s*\\([^)]*\\))?\\s*/\\s*`);
@@ -111,7 +117,7 @@ export async function yukle() {
   if (V.h && sonOkuma.yazma === gezinti.yazma && Date.now() - sonOkuma.zaman < 30000) { hesapla(); return; }
   const yazma = gezinti.yazma;
   const [a, s, p, h, m] = await Promise.all([
-    sb.from('nakit_ayarlar').select('*').not('anahtar', 'like', 'gecmis:%'),
+    sb.from('nakit_ayarlar').select('*').not('anahtar', 'like', 'gecmis:%').limit(1000),
     sb.from('siparisler').select('*').order('sira').order('id'),
     hepsiniGetir('nakit_plan'),
     hepsiniGetir('nakit_hareketleri'),
@@ -196,6 +202,10 @@ export async function kayitYaz(on, y) {
   if (on === 'tedarikci:') tedarikcileriKur();
   return k;
 }
+// Düzenli ödemenin hangi vadesine ait olduğu, hareketin notunun sonundaki işaretten bilinir: [duzenli:anahtar:2027-01-03] (bir kısmı ödendiyse :kismi)
+const ISARET = /\s*\[(duzenli:[^\]]+)\]\s*$/;
+export const notMetni = (n) => (n || '').replace(ISARET, '');
+export const notIsareti = (n) => (n || '').match(ISARET)?.[1] || '';
 export async function kayitSil(k) { hataVarsa((await sb.from('nakit_ayarlar').delete().eq('anahtar', k)).error); delete V.ayar[k]; tedarikcileriKur(); }
 export const tedAnahtar = (ad) => { const k = sade(ad); return !k || /^piyasa(dan)?$/.test(k) ? 'piyasa' : k; };
 export const tedAd = (ad) => { const k = tedAnahtar(ad); return k === 'piyasa' ? PIYASA : V.ted.get(k)?.ad || String(ad).trim(); };
@@ -338,23 +348,92 @@ export function fiyatGecmisi(kod) {
   return l;
 }
 
+// ------------------------------------------------------------------ personel
+// Kart: nakit_ayarlar 'personel:…' { ad, gorev, maaslar: [{ ay, tutar }], basla, bitis, devreden, aylar: { '2027-01': { tutar, not } }, tel, not }
+// Her ayın hakkı maaştan türer, ayrı satır yazılmaz. Aldığı para, türü "Personel" ve adı o kişi olan ödemelerdir; en eski alacaktan başlayarak düşer.
+export const ufukAy = () => { const p = (ayar('plan_sonu') || '2027-06-30').slice(0, 7), a = ayEkle(bugun().slice(0, 7), 6); return p > a ? p : a; };
+const maasi = (l, ay) => { let m = l[0]?.tutar ?? 0; for (const x of l) if (x.ay <= ay) m = x.tutar; return Number(m); };
+export const personelOdemesi = (h) => h.yon === 'cikis' && h.kategori === 'Personel';
+export function personelKur() {
+  const bu = bugun().slice(0, 7), son = ufukAy();
+  V.personel = kayitlar('personel:').filter((r) => r.ad).map((r) => {
+    const k = sade(r.ad), maaslar = [...(r.maaslar || [])].sort((a, b) => a.ay.localeCompare(b.ay)), basla = r.basla || bu;
+    const odemeler = V.hareket.filter((h) => personelOdemesi(h) && sade(h.karsi_taraf) === k && h.tarih >= basla + '-01');
+    const alinan = yuv2(topla(odemeler, (h) => (h.doviz === 'TRY' ? h.tutar : harTL(h))));
+    let para = alinan;
+    const dus = (t) => { const d = Math.min(t, para); para = yuv2(para - d); return yuv2(t - d); };
+    const devreden = Number(r.devreden) || 0, devKalan = dus(devreden), aylar = [];
+    for (let a = basla; a <= son && !(r.bitis && a > r.bitis); a = ayEkle(a, 1)) {
+      const maas = maasi(maaslar, a), ek = r.aylar?.[a], tutar = Number(ek?.tutar ?? maas);
+      aylar.push({ ay: a, maas, tutar, not: ek?.not || '', kalan: dus(tutar) });
+    }
+    const hak = yuv2(devreden + topla(aylar.filter((x) => x.ay <= bu), (x) => x.tutar));
+    return { key: r._k.slice(9), kayit: r, ad: r.ad, gorev: r.gorev || '', maas: maasi(maaslar, bu), devreden: r.devreden ?? null, devKalan, aylar, odemeler, alinan, hak,
+      alacak: Math.max(0, yuv2(hak - alinan)), avans: Math.max(0, yuv2(alinan - hak)), gecmis: yuv2(devKalan + topla(aylar.filter((x) => x.ay < bu), (x) => x.kalan)), ayrildi: !!r.bitis && r.bitis < bu };
+  }).sort((a, b) => a.ayrildi - b.ayrildi || b.maas - a.maas || a.ad.localeCompare(b.ad, 'tr'));
+}
+function personelPlani() {
+  const g = new Map(), l = [];
+  for (const p of V.personel) for (const a of p.aylar) { const x = g.get(a.ay) || { tutar: 0, kalan: 0, kisi: 0 }; x.tutar += a.tutar; x.kalan += a.kalan; if (a.kalan > 0) x.kisi++; g.set(a.ay, x); }
+  const satir = (id, kalem, vade, tutar, kalan, alt) => l.push({ id, _alt: alt, yon: 'cikis', kategori: 'Personel', siparis_id: null, kalem, vade, doviz: 'TRY', tutar: yuv2(tutar), durum: kalan > 0.004 ? 'bekliyor' : 'odendi', _kalan: yuv2(kalan), _eur: eurDeger(kalan, 'TRY'), _personel: id.slice(1) });
+  const dev = topla(V.personel, (p) => p.devKalan);
+  if (dev > 0.004) satir('pd', 'Personelin geçmişten kalan alacağı', null, topla(V.personel, (p) => p.devreden), dev, `${V.personel.filter((p) => p.devKalan).length} kişi`);
+  for (const [ay, x] of [...g].sort()) if (x.tutar) satir('p' + ay, `${ayAdi(ay)} maaşları`, aySonu(ay + '-01'), x.tutar, x.kalan, x.kisi ? `${x.kisi} kişi` : '');
+  return l;
+}
+
+// ------------------------------------------------------------------ düzenli ödemeler
+// Kart: nakit_ayarlar 'duzenli:…' { ad, tutar, doviz, siklik: 'ay' | 'yil' | 'hafta', ilk, bitis, kategori, kanal, tahmini, gunler: { '2027-01-31': { tutar, gun, atla } }, not }
+export const SIKLIK = { ay: 'Her ay', yil: 'Her yıl', hafta: 'Her hafta' };
+export function vadeUret(r, son) {
+  const l = [], g = bugun(), [y, a, gun] = r.ilk.split('-').map(Number);
+  for (let i = 0; i < 400; i++) {
+    let v;
+    if (r.siklik === 'hafta') v = gunEkle(r.ilk, 7 * i);
+    else { const ay = ayEkle(`${y}-${String(a).padStart(2, '0')}`, i * (r.siklik === 'yil' ? 12 : 1)); v = `${ay}-${String(Math.min(gun, Number(aySonu(ay + '-01').slice(8)))).padStart(2, '0')}`; }
+    if (r.bitis && v > r.bitis) break;
+    if (v > son && l.some((x) => x >= g)) break; // yılda bir olanın sıradaki günü ufkun ötesinde de olsa görünür
+    l.push(v);
+  }
+  return l;
+}
+export function duzenliKur() {
+  const son = aySonu(ufukAy() + '-01'), odenen = new Map();
+  for (const h of V.hareket) { const [, k, v, kismi] = notIsareti(h.notlar).split(':'); if (k) { const a = `${k}:${v}`; if (!odenen.has(a)) odenen.set(a, []); odenen.get(a).push({ h, kismi: !!kismi }); } }
+  V.duzenli = kayitlar('duzenli:').filter((r) => r.ad && r.ilk).map((r) => {
+    const key = r._k.slice(8), doviz = r.doviz || 'TRY';
+    const vadeler = vadeUret(r, son).map((v) => {
+      const g = r.gunler?.[v] || {}, od = odenen.get(`${key}:${v}`) || [], tutar = g.tutar ?? r.tutar ?? null;
+      const oden = topla(od, ({ h }) => (h.doviz === doviz ? h.tutar : doviz === 'TRY' ? harTL(h) : doviz === 'EUR' ? harEUR(h) : 0));
+      const kapandi = !!g.atla || od.some((x) => !x.kismi);
+      return { v, gun: g.gun || v, tutar, atla: !!g.atla, odemeler: od.map((x) => x.h), kalan: kapandi ? 0 : tutar == null ? null : Math.max(0, yuv2(tutar - oden)) };
+    });
+    return { key, kayit: r, ad: r.ad, tutar: r.tutar ?? null, doviz, siklik: r.siklik || 'ay', kategori: r.kategori || 'Genel gider', kanal: r.kanal || '', tahmini: !!r.tahmini, vadeler, sonraki: vadeler.find((x) => x.kalan !== 0) || null };
+  }).sort((a, b) => (a.sonraki?.gun || '9999').localeCompare(b.sonraki?.gun || '9999') || (b.tutar || 0) - (a.tutar || 0));
+}
+// Listeleri uzatmasın diye tek satırda toplanan küçük abonelikler
+export const kucukAbonelik = (p) => p._duzenli && p.kategori === 'Abonelik' && p._eur != null && p._eur < 20 && p.vade >= bugun();
+const duzenliPlani = () => { const son = aySonu(ufukAy() + '-01'); return V.duzenli.flatMap((d) => d.vadeler.filter((x) => x.kalan !== 0 && x.gun <= son).map((x) => ({ id: `d${d.key}:${x.v}`, _alt: d.kanal === 'Kredi kartı' ? 'karttan' : d.tahmini ? 'ortalama' : '', yon: 'cikis', kategori: d.kategori, siparis_id: null, kalem: d.ad, vade: x.gun, doviz: d.doviz, tutar: x.tutar, durum: 'bekliyor', _kalan: x.kalan, _eur: x.kalan == null ? null : eurDeger(x.kalan, d.doviz), _duzenli: `${d.key}|${x.v}` }))); };
+
 // ------------------------------------------------------------------ hesaplar
 export function hesapla() {
   const kesim = ayar('kasa_kesim') || '2026-12-15';
   const har = V.hareket.filter((h) => h.tarih >= kesim);
   // Kasa
   const acilis = { TRY: ayarSayi('acilis_try') || 0, EUR: ayarSayi('acilis_eur') || 0, USD: ayarSayi('acilis_usd') || 0 };
-  const kasa = { ...acilis };
-  for (const h of har) kasa[h.doviz] = (kasa[h.doviz] || 0) + (h.yon === 'giris' ? 1 : -1) * Number(h.tutar);
+  const kasa = { ...acilis }, nakit = har.filter((h) => !kartli(h));
+  for (const h of nakit) kasa[h.doviz] = (kasa[h.doviz] || 0) + (h.yon === 'giris' ? 1 : -1) * Number(h.tutar);
   const acilisTL = acilis.TRY + (acilis.EUR ? tlDeger(acilis.EUR, 'EUR') ?? 0 : 0) + (acilis.USD ? tlDeger(acilis.USD, 'USD') ?? 0 : 0);
   const acilisEUR = topla(DOVIZLER, (d) => (acilis[d] ? eurDeger(acilis[d], d) : 0));
   const kasaEUR = topla(DOVIZLER, (d) => (kasa[d] ? eurDeger(kasa[d], d) : 0));
   let kasaTL = acilisTL;
-  for (const h of har) kasaTL += (h.yon === 'giris' ? 1 : -1) * (harTL(h) ?? 0);
+  for (const h of nakit) kasaTL += (h.yon === 'giris' ? 1 : -1) * (harTL(h) ?? 0);
+  // Kart borcu (TL): kartla ödenenler, eksi karta gelen iadeler ve ödenen ekstreler
+  const kartTL = yuv2(topla(har.filter(kartli), (h) => (h.yon === 'cikis' ? 1 : -1) * (harTL(h) ?? 0)) - topla(nakit.filter((h) => h.yon === 'cikis' && h.kategori === KART_ODEME), (h) => harTL(h) ?? 0));
 
   // Teknelere göre tahsil edilen (sözleşme dövizinde) -> ilk açık vadeden düşülür
   const sipTahsil = new Map();
-  for (const h of har.filter((x) => x.yon === 'giris' && x.siparis_id)) {
+  for (const h of har.filter((x) => x.yon === 'giris' && x.siparis_id && x.kategori !== 'İade')) {
     const s = V.siparisler.find((x) => x.id === h.siparis_id);
     const m = h.sozlesme_dovizinde != null ? Number(h.sozlesme_dovizinde) : s && h.doviz === s.para_birimi ? Number(h.tutar) : 0;
     sipTahsil.set(h.siparis_id, (sipTahsil.get(h.siparis_id) || 0) + m);
@@ -401,10 +480,13 @@ export function hesapla() {
   const today = bugun();
   const planSonu = ayar('plan_sonu') || '2027-06-30';
   const gecikme = ayarSayi('sky_gecikme_gun') || 0;
-  const ekCikis = [...maliyetCikis, ...alimCikis];
+  personelKur(); duzenliKur();
+  const kartGun = ayarSayi('kart_gun'), kartVade = kartGun ? [0, 1].map((i) => { const a = ayEkle(today.slice(0, 7), i); return `${a}-${String(Math.min(kartGun, Number(aySonu(a + '-01').slice(8)))).padStart(2, '0')}`; }).find((g) => g >= today) : null;
+  const kartCikis = kartTL > 0.5 ? [{ id: 'kart', yon: 'cikis', kategori: KART_ODEME, siparis_id: null, kalem: 'Kredi kartı borcu', vade: kartVade, doviz: 'TRY', tutar: kartTL, durum: 'bekliyor', _kalan: kartTL, _eur: eurDeger(kartTL, 'TRY'), _kart: true, _alt: kartGun ? '' : 'ekstre gününü Ayarlar\'dan yaz' }] : [];
+  const ekCikis = [...maliyetCikis, ...alimCikis, ...personelPlani(), ...duzenliPlani(), ...kartCikis];
   const aktifPlan = [...V.plan, ...ekCikis].filter((p) => p._kalan > 0 && p.durum !== 'opsiyonel');
   const uyari = {
-    tutarEksik: V.plan.filter((p) => p.tutar == null && !['odendi', 'iptal', 'opsiyonel'].includes(p.durum)),
+    tutarEksik: [...V.plan, ...ekCikis].filter((p) => p.tutar == null && !['odendi', 'iptal', 'opsiyonel'].includes(p.durum)),
     tarihsiz: aktifPlan.filter((p) => !p.vade),
     gecikmis: aktifPlan.filter((p) => p.vade && p.vade < today),
     kurEksik: aktifPlan.filter((p) => p._eur == null),
@@ -422,7 +504,7 @@ export function hesapla() {
       const d = { bas, son, ad, acilis: ac, acilisG: acG, giris: { 'Sipariş tahsilatı': 0, 'Diğer giriş': 0 }, cikis: {}, gerceklesenG: 0, gerceklesenC: 0, gecikmeliGiris: 0 };
       OZET_SATIR.forEach(([a]) => (d.cikis[a] = 0));
       const ozetAdi = (kat) => (OZET_SATIR.find(([, k]) => k.includes(kat)) || OZET_SATIR[6])[0];
-      for (const h of har.filter((x) => x.tarih >= bas && x.tarih <= son)) {
+      for (const h of nakit.filter((x) => x.tarih >= bas && x.tarih <= son)) {
         const v = harEUR(h) ?? 0;
         if (h.yon === 'giris') { d.giris[h.kategori === 'Sipariş tahsilatı' ? 'Sipariş tahsilatı' : 'Diğer giriş'] += v; d.gerceklesenG += v; }
         else { d.cikis[ozetAdi(h.kategori)] += v; d.gerceklesenC += v; }
@@ -467,10 +549,12 @@ export function hesapla() {
     .sort((x, y) => x.gun.localeCompare(y.gun) || y.v - x.v);
   for (const x of adimlar) {
     k += x.v;
-    if (!gidis.acik && k < -0.5) gidis.acik = { gun: x.gun, eksik: -k, p: x.p };
+    if (!gidis.acik && k < -0.5) gidis.acik = { gun: x.gun, eksik: -k, p: x.p, enCok: { gun: x.gun, eksik: -k }, biter: null };
+    // Açık nereye kadar büyüyor, hangi günün tahsilatıyla kapanıyor (birkaç euroluk artış günü değiştirmez)
+    else if (gidis.acik && !gidis.acik.biter) { const e = gidis.acik.enCok; if (k >= 0) gidis.acik.biter = x.gun; else if (-k > e.eksik) { if (-k > e.eksik * 1.01) e.gun = x.gun; e.eksik = -k; } }
     if (k < gidis.dip.kalan) gidis.dip = { gun: x.gun, kalan: k };
   }
-  V.h = { kesim, har, kasa, kasaTL, kasaEUR, acilisEUR, sipTahsil, uyari, ay, hafta, enKotu, ilkAcik, aktifPlan, ekCikis, gidis, today };
+  V.h = { kesim, har, nakit, kartTL, kasa, kasaTL, kasaEUR, acilisEUR, sipTahsil, uyari, ay, hafta, enKotu, ilkAcik, aktifPlan, ekCikis, gidis, today };
 }
 
 // ------------------------------------------------------------------ tekne özeti

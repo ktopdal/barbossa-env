@@ -3,6 +3,7 @@ const Y = {
   panel: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.6"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.6"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.6"/>',
   tekne: '<path d="M2.5 14.5h19l-2 4.3a2 2 0 0 1-1.8 1.2H6.6a2 2 0 0 1-1.8-1.1z"/><path d="M5.5 14.5v-4h8l3.6 4"/><path d="M8 10.5V7h3.6l2 3.5"/>',
   musteri: '<circle cx="9" cy="8" r="3.3"/><path d="M3 19.5c.2-3.2 2.7-5.3 6-5.3s5.8 2.1 6 5.3"/><path d="M15.6 5a3.3 3.3 0 0 1 0 6"/><path d="M17.2 14.5c2.3.6 3.7 2.4 3.8 5"/>',
+  personel: '<rect x="4.5" y="5.5" width="15" height="15" rx="2"/><path d="M9.5 5.5v-2h5v2"/><circle cx="12" cy="11.3" r="2.2"/><path d="M8.2 17.6c.3-2.1 1.8-3.2 3.8-3.2s3.5 1.1 3.8 3.2"/>',
   finans: '<ellipse cx="8.5" cy="6" rx="5" ry="2.5" fill="currentColor" fill-opacity=".3"/><path d="M3.5 6v3.5c0 1.4 2.2 2.5 5 2.5"/><path d="M3.5 9.5V13c0 1.4 2.2 2.5 5 2.5"/><path d="M13.5 6v2.3"/><ellipse cx="15.5" cy="12" rx="5" ry="2.5" fill="currentColor" fill-opacity=".3"/><path d="M10.5 12v3.4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V12"/><path d="M10.5 15.4v2.9c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-2.9"/>',
   uretim: '<path d="M14.7 4.2a4.7 4.7 0 0 0-3.9 6.4L4 17.3 6.7 20l6.7-6.8a4.7 4.7 0 0 0 6.4-3.9l-3 2.3-3.2-.9-.9-3.2z"/>',
   satinalma: '<circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/><path d="M2.8 4h2.5l2.6 11.3h9.9L20.5 8H6.3"/>',

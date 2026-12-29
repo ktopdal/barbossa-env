@@ -1,9 +1,10 @@
 // Barbossa ERP - programın her yerinde tek arama: ürün, sipariş, müşteri, tedarikçi, fiş, para
 import { D, $, $$, esc, ikon, modal, sade, adetFmt } from './ortak.js';
-import { V, yukle, kalemleriYukle, kalemAnahtar, tedAd, tekneOzeti, dv, gunAy, sipAd, katAdi, sonFiyatlar } from './veri.js';
+import { V, yukle, kalemleriYukle, kalemAnahtar, tedAd, tekneOzeti, dv, gunAy, sipAd, katAdi, sonFiyatlar, SIKLIK } from './veri.js';
 import { musteriler, ASAMA } from './musteri.js';
 import { DURUM, tekneAdi } from './satinalma.js';
 import { hareketFormu, planPenceresi } from './formlar.js';
+import { duzenliPenceresi } from './duzenli.js';
 
 export function aramaAc(menu) {
   modal(`<input id="ar" type="search" autocomplete="off" placeholder="Ürün, tekne, müşteri, tedarikçi, fiş, ödeme" aria-label="Programda ara"><div class="secenekler" id="ar-liste"><div class="bos">Yazmaya başla.</div></div>`, async (m, kapat) => {
@@ -37,6 +38,8 @@ export function aramaAc(menu) {
       ['Siparişler', V.siparisler.map((s) => x(s.ad, [s.model, s.motor].filter(Boolean).join(', '), `#/tekne/${s.id}`, { sag: dv(tekneOzeti(s).kalan) }))],
       ['Müşteriler', musteriler().map((y) => x(y.ad, [ASAMA[y.asama], y.kayit?.tel].filter(Boolean).join(', '), `#/musteri/${y.key}`))],
       ['Tedarikçiler', [...V.ted.values()].map((t) => x(t.ad, [t.kayit?.tel, t.kayit?.urunler].filter(Boolean).join(', '), `#/tedarikci/${encodeURIComponent(t.k)}`))],
+      ['Personel', V.personel.map((p) => x(p.ad, [p.gorev, p.kayit.tel].filter(Boolean).join(', '), `#/personel/${encodeURIComponent(p.key)}`, { ara: 'maaş personel çalışan', sag: p.alacak ? `alacağı ${dv(p.alacak, 'TRY')}` : '' }))],
+      ['Düzenli ödemeler', V.duzenli.map((d) => x(d.ad, [SIKLIK[d.siklik], d.sonraki ? `sıradaki ${gunAy(d.sonraki.gun)}` : '', d.kanal].filter(Boolean).join(', '), '', { sag: d.tutar == null ? 'Tutar yok' : dv(d.tutar, d.doviz), is: () => duzenliPenceresi(d.key, yenile) }))],
       ['Ürünler', [...urun.values()].map(({ k, l }) => x(k.urun, [k.olcu, k.marka, k.tedarikci && tedAd(k.tedarikci), l.length > 1 ? `${l.length} listede` : l[0]].filter(Boolean).join(' · '), `#/envanter/${k.sayfa_id}?ara=${encodeURIComponent(k.urun)}`, { ara: `${k.kod || ''} ${k.yer} ${k.tur} ${k.not}`, sag: fiyat.has(kalemAnahtar(k)) ? dv(fiyat.get(kalemAnahtar(k))) : k.adet != null ? `${adetFmt(k.adet)} ${k.birim}` : '' }))],
       ['Satın alma', V.alim.map((a) => x(`${a.kod}, ${tekneAdi(a.tekne)}`, `${gunAy(a.tarih)}, ${a.urunSayi} ürün, ${a.tedarikciler.join(', ')}`, a.taslak ? `#/satinalma?kod=${a.kod}` : `#/satinalma/${a.kod}`, { ara: a.kalemler.map((k) => k.urun).join(' '), sag: DURUM[a.durum][0] }))],
       ['Para hareketleri', V.hareket.map((h) => x(h.karsi_taraf || katAdi(h.kategori), [gunAy(h.tarih), katAdi(h.kategori), sipAd(h.siparis_id)].filter(Boolean).join(', '), '', { ara: `${h.notlar} ${Math.round(h.tutar)}`, sag: `${h.yon === 'giris' ? '+' : '−'}${dv(h.tutar, h.doviz)}`, is: () => hareketFormu({ ...h }, yenile) }))],

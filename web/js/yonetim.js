@@ -24,7 +24,7 @@ export async function gorAyarlar() {
       <div class="soluk" style="margin-top:5px">Yazılırsa talep mesajı doğrudan bu kişiye açılır. Boşsa kime göndereceğini sen seçersin.</div>
       <div class="dugmeler"><button type="button" class="btn ikincil" id="tel-kaydet">Kaydet</button></div></section>
     <section class="kart"><h2>Para hesabı</h2><div class="iki" style="gap:4px 24px"><div>${[['kasa_kesim', 'Kasanın sayıldığı gün', 'tarih', 'Bu günden önceki hareketler kasaya sayılmaz.'], ['acilis_try', 'O gün eldeki TL', 'sayi'], ['acilis_eur', 'O gün eldeki €', 'sayi'], ['acilis_usd', 'O gün eldeki $', 'sayi']].map(alan).join('')}</div>
-      <div>${[['plan_sonu', 'Plan hangi güne kadar', 'tarih'], ['kur_eur', 'Plan için sabit euro kuru', 'sayi', 'Boş kalırsa Merkez Bankası satış kuru kendiliğinden gelir.'], ['kur_usd', 'Plan için sabit dolar kuru', 'sayi'], ['sky_gecikme_gun', 'Sky 11 tahsilatı kaç gün gecikirse diye hesaplansın', 'sayi']].map(alan).join('')}</div></div>
+      <div>${[['plan_sonu', 'Plan hangi güne kadar', 'tarih'], ['kur_eur', 'Plan için sabit euro kuru', 'sayi', 'Boş kalırsa Merkez Bankası satış kuru kendiliğinden gelir.'], ['kur_usd', 'Plan için sabit dolar kuru', 'sayi'], ['sky_gecikme_gun', 'Sky 11 tahsilatı kaç gün gecikirse diye hesaplansın', 'sayi'], ['kart_gun', 'Kredi kartı ekstresi ayın kaçında ödenir', 'sayi', 'Yazılırsa kart borcu o günle nakit planına girer.']].map(alan).join('')}</div></div>
       <div class="dugmeler"><button type="button" class="btn ikincil" id="ayar-kaydet">Kaydet</button></div>
       ${ayar('notlar') ? `<details class="ek"><summary>Excel'den gelen notlar</summary><div class="soluk" style="white-space:pre-line;font-size:13px">${esc(ayar('notlar'))}</div></details>` : ''}</section>
     <div class="liste"><button type="button" class="kalem" id="sifrem"><span class="esnek"><span class="ad">Şifremi değiştir</span><span class="soluk" style="display:block">Bütün cihazlarda yeni şifren geçerli olur</span></span>${ikon('ileri', 16)}</button>${git('#/kurulum', 'Telefona kurulum', 'Ana ekrana ekleme ve bildirimler')}
@@ -49,6 +49,7 @@ export async function gorAyarlar() {
     for (const el of $$('[data-ayar]')) {
       let v = el.value.trim();
       if (el.inputMode === 'decimal' && v) { const n = sayiOku(v); if (n == null) return bildir('Sayı olarak yaz: ' + v, true); v = String(n); }
+      if (el.dataset.ayar === 'kart_gun' && v && !(Number(v) >= 1 && Number(v) <= 31)) return bildir('Kart ekstresinin günü 1 ile 31 arasında olmalı', true);
       if ((v || null) !== (ayar(el.dataset.ayar) || null)) await ayarYaz(el.dataset.ayar, v);
     }
     bildir('Kaydedildi'); gorAyarlar();

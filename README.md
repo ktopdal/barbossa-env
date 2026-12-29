@@ -12,7 +12,8 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `web/js/app.js`, `ortak.js`, `ikon.js` | Oturum, menü, yönlendirme; ortak yardımcılar; ikonlar |
 | `web/js/veri.js` | Bütün veriler ve hesaplar. Ekranlar yalnız buradan okur |
 | `web/js/formlar.js` | Kayıt pencereleri (para girişi, ödeme, plan, sipariş, maliyet) |
-| `web/js/panel.js`, `nakit.js` | Ana panel; Finans (özet, hareketler, plan, 13 hafta) |
+| `web/js/panel.js`, `nakit.js` | Ana panel; Finans (özet, hareketler, düzenli ödemeler, plan, 13 hafta) |
+| `web/js/personel.js`, `duzenli.js` | Personel (maaş, alacak, verilen para); düzenli ödemeler ve abonelikler |
 | `web/js/tekne.js`, `musteri.js` | Siparişler, teslim takvimi, tekne sayfası, üretim takibi; müşteriler ve cari |
 | `web/js/satinalma.js`, `fis.js`, `siparisdosya.js` | Satın alma ekranı ve sekmeleri; fiş (mal gelişi, ödeme, ek masraf); satın almacıya giden metin, PDF, Excel, CSV (hiçbirinde fiyat yazmaz) |
 | `web/js/tedarikci.js`, `malzeme.js`, `maliyet.js` | Tedarikçi seçme penceresi ve kartları; envanter; kabuk, kalıp ve tekne maliyeti |
@@ -38,7 +39,7 @@ Kilitlenen kullanıcının tüm veri erişimi RLS ile anında kesilir; uygulama 
 
 Talepler `maliyet_kalemleri` tablosunda `kapsam = 'satinalma'` satırlarıdır; alanların anlamı `web/js/veri.js` içinde yazılıdır. Ödenen tutar saklanmaz, notunda talep numarası geçen kasa çıkışlarından tedarikçiye ve para birimine göre hesaplanır.
 
-Müşteri ve tedarikçi kartları ile değişiklik günlüğü, `nakit_ayarlar` tablosunda `musteri:…`, `tedarikci:…` ve `gecmis:…` anahtarlı JSON kayıtlardır.
+Müşteri, tedarikçi, personel ve düzenli ödeme kartları ile değişiklik günlüğü, `nakit_ayarlar` tablosunda `musteri:…`, `tedarikci:…`, `personel:…`, `duzenli:…` ve `gecmis:…` anahtarlı JSON kayıtlardır. Aylık maaşlar ve düzenli ödemelerin vadeleri bu kartlardan hesaplanır, ayrıca satır yazılmaz; kartla yapılan ödemeler kasadan değil kart borcundan düşer.
 
 ## Önceki görünüme dönüş
 

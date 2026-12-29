@@ -62,7 +62,7 @@ const TABLO = [
   ['urun_gruplari', 'Ürün grubu', (k) => k.has('ad') && k.has('sira') && !k.has('tur') && !k.has('model') && !k.has('sayfa_id')], ['sayfalar', 'Malzeme listesi', (k) => k.has('tur') && k.has('aktif')], ['siparisler', 'Sipariş', (k) => k.has('sozlesme_bedeli')],
   ['nakit_plan', 'Planlanan para', (k) => k.has('vade') && k.has('ozel_kur')], ['nakit_hareketleri', 'Para hareketi', (k) => k.has('karsi_taraf')], ['maliyet_kalemleri', 'Satın alma, maliyet ve üretim satırı', (k) => k.has('kapsam')],
   ['kalemler', 'Envanter ürünü', (k) => k.has('grup_id') && k.has('tedarikci_kodu')], ['kalem_fiyatlari', 'Envanter fiyatı', (k) => k.has('kalem_id') && k.has('birim_fiyat')], ['sayfa_notlari', 'Liste notu', (k) => k.has('durum_notu')], ['paketler', 'Paket', (k) => k.has('opsiyonel')],
-  ['nakit_ayarlar', 'Ayar, müşteri ve tedarikçi kartı', (k) => k.has('anahtar')],
+  ['nakit_ayarlar', 'Ayar, müşteri, tedarikçi, personel ve düzenli ödeme kartı', (k) => k.has('anahtar')],
 ];
 const SAYILMAZ = new Set(['olusturma', 'olusturan']), BAG = { sayfa_id: 'sayfalar', grup_id: 'urun_gruplari', siparis_id: 'siparisler', plan_id: 'nakit_plan', kalem_id: 'kalemler' };
 const anahtar = (t) => (t === 'nakit_ayarlar' ? 'anahtar' : t === 'kalem_fiyatlari' ? 'kalem_id' : 'id'), bos = (v) => v == null || v === '';

@@ -11,6 +11,7 @@ import { gorTedarikciler, gorTedarikci } from './tedarikci.js';
 import { gorEnvanter } from './malzeme.js';
 import { gorKabukKalip, gorTekneMaliyet } from './maliyet.js';
 import { gorFinans } from './nakit.js';
+import { gorPersonel, paraDagit } from './personel.js';
 import { gorGecmis } from './gecmis.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
@@ -84,6 +85,7 @@ const MENU = [
     ['Siparişler', '#/siparisler', /^#\/(siparisler|tekne\/)/, 'tekne', () => V.siparisler.length],
     ['Müşteriler', '#/musteriler', /^#\/musteri/, 'musteri'],
     ['Finans', '#/nakit', /^#\/nakit/, 'finans'],
+    ['Personel', '#/personel', /^#\/personel/, 'personel', () => V.personel.filter((p) => !p.ayrildi).length],
   ]],
   ['ÜRETİM VE TEDARİK', [
     ['Üretim takibi', '#/uretim', /^#\/uretim/, 'uretim'],
@@ -166,7 +168,7 @@ document.addEventListener('keydown', (e) => {
 
 // Alt çubuktaki +: en çok girilen kayıtlar tek dokunuşta
 function hizliEkle() {
-  const l = [['para', 'finans', 'Para girişi', 'Müşteriden ya da başka yerden gelen'], ['odeme', 'finans', 'Ödeme', 'Kasadan çıkan'], ['#/satinalma', 'satinalma', 'Satın alma talebi', 'Tekneye ya da genele alınacaklar'],
+  const l = [['para', 'finans', 'Para girişi', 'Müşteriden ya da başka yerden gelen'], ['odeme', 'finans', 'Ödeme', 'Kasadan ya da karttan çıkan'], ['personel', 'personel', 'Personele para', 'Bir ya da birkaç kişiye verilen'], ['#/satinalma', 'satinalma', 'Satın alma talebi', 'Tekneye ya da genele alınacaklar'],
     ...(V.alim.some((a) => !a.taslak && a.gelen < a.kalemler.length) ? [['#/satinalma/talepler', 'envanter', 'Mal geldi', 'Bekleyen taleplerden birini seç']] : []),
     ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma']];
   modal(`<h2>Hızlı ekle</h2><div class="liste" style="margin-top:10px">${l.map(([k, ik, ad, not]) => `<button type="button" class="kalem" data-h="${k}"><span style="color:var(--ana)">${ikon(ik, 22)}</span><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></button>`).join('')}</div>
@@ -175,7 +177,7 @@ function hizliEkle() {
     kapat();
     if (k[0] === '#') { location.hash = k; return; }
     if (!V.h) await (await import('./veri.js')).yukle();
-    ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
+    ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), personel: () => paraDagit(rota), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
   })));
 }
 
@@ -191,7 +193,8 @@ const ROTALAR = [
   [/^#\/tekne\/(\d+)$/, gorTekne, Y],
   [/^#\/musteriler$/, gorMusteriler, Y],
   [/^#\/musteri\/([\w%:.-]+)$/, gorMusteri, Y],
-  [/^#\/nakit(?:\/(ozet|hafta|hareket|plan))?(?:\/(\d+))?$/, gorFinans, Y],
+  [/^#\/nakit(?:\/(ozet|hafta|hareket|duzenli|plan))?(?:\/(\d+))?$/, gorFinans, Y],
+  [/^#\/personel(?:\/([^/]+))?$/, gorPersonel, Y],
   [/^#\/uretim$/, gorUretim, Y],
   [/^#\/satinalma(?:\?(.*))?$/, (q) => (yonetici() ? gorSatinalma('yeni', q) : gorTalepSatinalma()), { yetki: yetkili }],
   [/^#\/satinalma\/(talepler|odenecek|hortum)$/, gorSatinalma, Y],
