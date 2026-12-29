@@ -4,3 +4,7 @@ verify_jwt = false
 
 [functions.admin-users]
 verify_jwt = true
+
+# Zamanlayıcı herkese açık anahtarı ve gizli başlığı, program ise oturumu gönderir; fonksiyon ikisini de ayrıca denetler
+[functions.gunluk]
+verify_jwt = true
