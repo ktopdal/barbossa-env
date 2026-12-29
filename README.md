@@ -1,12 +1,16 @@
-# Barbossa ENV – Envanter ve Satınalma
+# Barbossa ERP
 
-Telefona kurulan (PWA) envanter ve satınalma uygulaması. Arayüz GitHub Pages'te, veritabanı ve giriş Supabase'de çalışır.
+Telefona kurulan (PWA) tekne üretim, satınalma ve para takibi. Adres: env.barbossa.com.tr. Arayüz GitHub Pages'te, veritabanı ve giriş Supabase'de çalışır.
 
 ## Klasörler
 
 | Yol | İçerik |
 | --- | --- |
 | `web/` | Uygulamanın kendisi (derleme gerekmez). Ayarlar: `web/js/config.js` |
+| `web/js/veri.js` | Para ve tekne verileri, bütün hesaplar. Ekranlar yalnız buradan okur |
+| `web/js/formlar.js` | Kayıt pencereleri (para girişi, ödeme, plan, tekne, maliyet) |
+| `web/js/panel.js`, `tekne.js`, `satinalma.js`, `nakit.js`, `malzeme.js` | Ekranlar |
+| `web/js/yedek.js` | Bütün kayıtları tek Excel dosyasına indirir |
 | `supabase/migrations/` | Veritabanı şeması, roller ve satır güvenliği (RLS) kuralları |
 | `supabase/seed.sql` | Eski başlangıç verisi (repoda yok). Güncel liste V31 "Sky 11 Envanter" sayfasından aktarıldı (28.12.2026) |
 | `supabase/functions/admin-users` | Yönetici işlemleri: kullanıcı ekleme, şifre sıfırlama, kilitleme |
@@ -21,6 +25,14 @@ Telefona kurulan (PWA) envanter ve satınalma uygulaması. Arayüz GitHub Pages'
 - **Usta**: yalnızca kendisine atanan ürün gruplarını görür (her tekne ve Genel'de). Fiyat, not ve paket tablolarına veritabanı seviyesinde erişemez.
 
 Kilitlenen kullanıcının tüm veri erişimi RLS ile anında kesilir; uygulama canlı olarak bunu fark edip oturumu kapatır.
+
+## Satınalma siparişleri
+
+Siparişler `maliyet_kalemleri` tablosunda `kapsam = 'satinalma'` satırlarıdır; alanların anlamı `web/js/veri.js` içinde yazılıdır. Ödenen tutar saklanmaz, notunda sipariş numarası geçen kasa çıkışlarından hesaplanır.
+
+## Önceki görünüme dönüş
+
+Yeni görünümden önceki son sürüm: `75e4f33`. Dönmek için `git revert` ya da o sürümdeki `web/` klasörünü geri koymak yeter; veritabanı aynıdır.
 
 ## Talep akışı
 

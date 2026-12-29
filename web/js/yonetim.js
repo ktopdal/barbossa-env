@@ -1,0 +1,145 @@
+// Barbossa ERP - ayarlar, kullanıcılar ve ürün grupları
+import { sb, D, $, $$, icerik, ROL_ADI, esc, bildir, hataVarsa, baslik, bekci, modal } from './ortak.js';
+import { V, yukle, ayar, ayarYaz, gunAy } from './veri.js';
+import { yedekIndir } from './yedek.js';
+import { formModal } from './formlar.js';
+
+// ------------------------------------------------------------------
+// Ayarlar
+// ------------------------------------------------------------------
+export async function gorAyarlar() {
+  const gecerli = bekci();
+  baslik('Ayarlar', false);
+  if (!V.h) await yukle();
+  if (!gecerli()) return;
+  const yedek = ayar('son_yedek');
+  const git = (h, ad, not) => `<a class="kalem" href="${h}" style="color:inherit;text-decoration:none"><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></a>`;
+  icerik.innerHTML = `
+    <section class="kart"><h2>Yedek</h2><p style="margin:0 0 4px">Bütün kayıtlar tek Excel dosyasına iner: tekneler, para, plan, siparişler, malzeme listeleri.</p>
+      <div class="soluk" id="yedek-son">${yedek ? `Son yedek ${gunAy(yedek.slice(0, 10), true)}, ${yedek.slice(11)}` : 'Henüz yedek alınmadı.'}</div>
+      <div class="dugmeler"><button type="button" class="btn" id="yedek">Yedek indir</button></div></section>
+    <section class="kart"><h2>Satınalmacı</h2><label for="tel" style="margin-top:8px">WhatsApp numarası</label><input id="tel" type="tel" inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(ayar('satinalmaci_tel') || '')}" style="max-width:320px">
+      <div class="soluk">Yazılırsa sipariş mesajı doğrudan bu kişiye açılır. Boşsa WhatsApp kime göndereceğini sorar.</div>
+      <div class="dugmeler"><button type="button" class="btn ikincil" id="tel-kaydet">Kaydet</button></div></section>
+    <div class="liste"><button type="button" class="kalem" id="sifrem" style="width:100%;border:0;background:none;text-align:left"><span class="esnek"><span class="ad">Şifremi değiştir</span><span class="soluk" style="display:block">En az 6 karakter</span></span></button>${git('#/kurulum', 'Telefona kurulum', 'Ana ekrana ekleme ve bildirimler')}${git('#/nakit/ayar', 'Para hesabı', 'Kasa başlangıcı, plan kuru, plan süresi')}
+      ${git('#/yonetim', 'Kullanıcılar ve ürün grupları', 'Hesap açma, şifre, yetki')}${git('#/talepler', 'Usta talepleri', 'Ustalara hesap açılırsa istekleri burada toplanır')}</div>`;
+  $('#yedek').onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = 'Hazırlanıyor…';
+    try { const ad = await yedekIndir(); if (ad) bildir('Yedek hazır'); } finally { gorAyarlar(); }
+  };
+  $('#sifrem').onclick = () => formModal('Şifremi değiştir', [{ k: 'sifre', l: 'Yeni şifre', zorunlu: true, ipucu: 'En az 6 karakter. Bu cihazda oturumun açık kalır.' }], {}, async (y) => {
+    if (y.sifre.length < 6) { bildir('Şifre en az 6 karakter olmalı', true); throw new Error('kısa'); }
+    await adminCagir({ islem: 'sifre', id: D.ben.id, sifre: y.sifre });
+    bildir('Şifren değişti');
+  });
+  $('#tel-kaydet').onclick = async () => {
+    const t = $('#tel').value.trim();
+    if (t && t.replace(/\D/g, '').length < 10) return bildir('Numara eksik görünüyor', true);
+    await ayarYaz('satinalmaci_tel', t); bildir('Kaydedildi');
+  };
+}
+
+// ------------------------------------------------------------------
+// Yönetim
+// ------------------------------------------------------------------
+async function adminCagir(govde) {
+  const { data, error } = await sb.functions.invoke('admin-users', { body: govde });
+  if (error) {
+    let m = error.message;
+    try { m = (await error.context.json()).hata || m; } catch { /* yoksay */ }
+    bildir(m, true);
+    throw error;
+  }
+  return data;
+}
+
+export async function gorYonetim(sekme = 'kullanicilar') {
+  baslik('Kullanıcılar ve ürün grupları');
+  const ust = `<div class="sekmeler">${[['kullanicilar', 'Kullanıcılar'], ['gruplar', 'Ürün grupları']]
+    .map(([k, a]) => `<button data-sek="${k}" class="${sekme === k ? 'secili' : ''}">${a}</button>`).join('')}</div>`;
+  if (sekme === 'gruplar') {
+    icerik.innerHTML = ust + `<div class="kart"><table>${D.gruplar.map((g) => `<tr><td>${esc(g.ad)}</td><td class="sayi">
+      <button class="btn ikincil kucuk" data-gad="${g.id}">Adı değiştir</button></td></tr>`).join('')}</table></div>
+      <div class="kart"><label>Yeni ürün grubu</label><div class="satir"><input id="yg-ad" class="esnek"><button class="btn" id="yg-ekle">Ekle</button></div></div>`;
+    $('#yg-ekle').onclick = async () => {
+      const ad = $('#yg-ad').value.trim().toLocaleUpperCase('tr-TR');
+      if (!ad) return;
+      hataVarsa((await sb.from('urun_gruplari').insert({ ad, sira: D.gruplar.length + 1 })).error);
+      D.gruplar = (await sb.from('urun_gruplari').select('*').order('sira')).data;
+      gorYonetim('gruplar');
+    };
+    $$('[data-gad]').forEach((b) => (b.onclick = async () => {
+      const g = D.gruplar.find((x) => x.id === Number(b.dataset.gad));
+      const ad = prompt('Yeni ad:', g.ad);
+      if (!ad) return;
+      hataVarsa((await sb.from('urun_gruplari').update({ ad: ad.trim() }).eq('id', g.id)).error);
+      D.gruplar = (await sb.from('urun_gruplari').select('*').order('sira')).data;
+      gorYonetim('gruplar');
+    }));
+  } else {
+    const [p, ug] = await Promise.all([
+      sb.from('profiller').select('*').order('rol').order('kullanici_adi'),
+      sb.from('usta_gruplari').select('*'),
+    ]);
+    hataVarsa(p.error);
+    const grupSay = (id) => ug.data.filter((x) => x.kullanici_id === id).length;
+    icerik.innerHTML = ust + `<button class="btn tam" id="ky-ekle">Kullanıcı ekle</button><div class="ara"></div>
+      ${p.data.map((k) => `<div class="kart kalem" data-ky="${k.id}">
+        <div class="esnek"><b>${esc(k.ad_soyad || k.kullanici_adi)}</b>
+          <div class="soluk">@${esc(k.kullanici_adi)} · ${ROL_ADI[k.rol]}${k.rol === 'usta' ? ` · ${grupSay(k.id)} grup` : ''}</div></div>
+        ${k.kilitli ? '<span class="rozet uyari">Kilitli</span>' : ''}</div>`).join('')}`;
+    $('#ky-ekle').onclick = () => kullaniciFormu(null, [], () => gorYonetim());
+    $$('[data-ky]').forEach((el) => (el.onclick = () => {
+      const k = p.data.find((x) => x.id === el.dataset.ky);
+      kullaniciFormu(k, ug.data.filter((x) => x.kullanici_id === k.id).map((x) => x.grup_id), () => gorYonetim());
+    }));
+  }
+  $$('[data-sek]').forEach((b) => (b.onclick = () => (location.hash = `#/yonetim/${b.dataset.sek}`)));
+}
+
+function kullaniciFormu(k, gruplari, sonra) {
+  const yeni = !k;
+  k = k || { kullanici_adi: '', ad_soyad: '', rol: 'usta', kilitli: false };
+  modal(`<h2>${yeni ? 'Yeni kullanıcı' : esc(k.ad_soyad || k.kullanici_adi)}</h2>
+    <label>Kullanıcı adı</label><input id="u-ad" value="${esc(k.kullanici_adi)}" ${yeni ? '' : 'disabled'} autocapitalize="none" placeholder="örn. ahmet">
+    <label>Ad soyad</label><input id="u-adsoyad" value="${esc(k.ad_soyad)}">
+    <label>Rol</label><select id="u-rol">${Object.entries(ROL_ADI).map(([r, a]) => `<option value="${r}" ${k.rol === r ? 'selected' : ''}>${a}</option>`).join('')}</select>
+    ${yeni ? '<label>Şifre</label><input id="u-sifre" autocomplete="new-password" placeholder="En az 6 karakter">' : ''}
+    <div id="u-gruplar-kutu"><label>Görebileceği ürün grupları (usta)</label>
+      <div class="kart" style="max-height:240px;overflow:auto">${D.gruplar.map((g) => `<label class="satir" style="margin:6px 0;color:inherit">
+        <input type="checkbox" value="${g.id}" ${gruplari.includes(g.id) ? 'checked' : ''}> ${esc(g.ad)}</label>`).join('')}</div></div>
+    <div class="dugmeler"><button class="btn" id="u-kaydet">${yeni ? 'Oluştur' : 'Kaydet'}</button><button class="btn ikincil" data-kapat>Kapat</button></div>
+    ${yeni ? '' : `<hr style="margin:18px 0;border:0;border-top:1px solid var(--cizgi)">
+      <label>Yeni şifre</label><div class="satir"><input id="u-yeni-sifre" class="esnek" autocomplete="new-password"><button class="btn ikincil" id="u-sifirla">Sıfırla</button></div>
+      <div class="dugmeler">${k.id !== D.ben.id ? `<button class="btn ${k.kilitli ? 'yesil' : 'tehlike'}" id="u-kilit">${k.kilitli ? 'Kilidi aç' : 'Hesabı kilitle'}</button>` : ''}</div>`}`,
+  (m, kapat) => {
+    const grupGoster = () => ($('#u-gruplar-kutu', m).hidden = $('#u-rol', m).value !== 'usta');
+    $('#u-rol', m).onchange = grupGoster; grupGoster();
+    const seciliGruplar = () => $$('#u-gruplar-kutu input:checked', m).map((c) => Number(c.value));
+    $('#u-kaydet', m).onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        const rol = $('#u-rol', m).value;
+        const grs = rol === 'usta' ? seciliGruplar() : [];
+        if (yeni) {
+          await adminCagir({ islem: 'olustur', kullanici_adi: $('#u-ad', m).value.trim().toLowerCase(), ad_soyad: $('#u-adsoyad', m).value.trim(), rol, sifre: $('#u-sifre', m).value, gruplar: grs });
+        } else {
+          await adminCagir({ islem: 'guncelle', id: k.id, rol, ad_soyad: $('#u-adsoyad', m).value.trim() });
+          hataVarsa((await sb.from('usta_gruplari').delete().eq('kullanici_id', k.id)).error);
+          if (grs.length) hataVarsa((await sb.from('usta_gruplari').insert(grs.map((g) => ({ kullanici_id: k.id, grup_id: g })))).error);
+        }
+        kapat(); bildir('Kaydedildi'); sonra();
+      } catch { e.target.disabled = false; }
+    };
+    $('#u-sifirla', m)?.addEventListener('click', async () => {
+      await adminCagir({ islem: 'sifre', id: k.id, sifre: $('#u-yeni-sifre', m).value });
+      bildir('Şifre değiştirildi');
+      $('#u-yeni-sifre', m).value = '';
+    });
+    $('#u-kilit', m)?.addEventListener('click', async () => {
+      if (!k.kilitli && !confirm(`${k.kullanici_adi} kilitlensin mi? Hemen oturumu kapanır.`)) return;
+      await adminCagir({ islem: 'kilit', id: k.id, kilitli: !k.kilitli });
+      kapat(); bildir(k.kilitli ? 'Kilit açıldı' : 'Hesap kilitlendi'); sonra();
+    });
+  });
+}
