@@ -1,7 +1,7 @@
 // Barbossa ERP service worker: çevrimdışı kabuk + web push
-const SURUM = 'barbossa-erp-v19';
+const SURUM = 'barbossa-erp-v20';
 const KABUK = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'js/vendor/supabase.js',
-  ...['app', 'arama', 'config', 'duzenli', 'excel', 'fis', 'formlar', 'gecmis', 'gunluk', 'ikon', 'kurulum', 'maliyet', 'malzeme', 'musteri', 'nakit', 'ortak', 'panel', 'pdf', 'pdf-yazi', 'personel', 'satinalma', 'siparisdosya', 'talep', 'tedarikci', 'tekne', 'veri', 'yedek', 'yonetim'].map((m) => `js/${m}.js`),
+  ...['app', 'arama', 'config', 'duzenli', 'excel', 'fis', 'formlar', 'gecmis', 'gunluk', 'hatirlatma', 'ikon', 'kurulum', 'maliyet', 'malzeme', 'musteri', 'nakit', 'ortak', 'panel', 'pdf', 'pdf-yazi', 'personel', 'satinalma', 'siparisdosya', 'talep', 'tedarikci', 'tekne', 'veri', 'yedek', 'yonetim'].map((m) => `js/${m}.js`),
   'icons/logo-beyaz.webp', 'icons/logo-yatay.webp', 'icons/logo-siparis.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

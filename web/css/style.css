@@ -49,6 +49,8 @@ body.girisli #govde { margin-left: 226px; }
 #cubuk h1 { flex: 1; min-width: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; min-width: 34px; padding: 0 7px; border: 1px solid transparent; border-radius: 8px; background: none; font-weight: 600; font-size: 13px; }
 .cb:hover { background: #EDF1F4; }
+#zil { position: relative; color: var(--yazi); text-decoration: none; }
+#zil i { position: absolute; top: 1px; right: 0; min-width: 16px; padding: 0 4px; border-radius: 9px; background: #C2410C; color: #fff; font-style: normal; font-weight: 700; font-size: 10.5px; line-height: 16px; text-align: center; }
 .cb.yazili { border-color: var(--cizgi); padding: 0 11px; background: #fff; }
 #menu-ac { display: none; }
 #geri { margin-left: -8px; }
@@ -180,8 +182,14 @@ tr.ara-toplam td { font-weight: 700; background: #F7F9FB !important; }
 .grup > .liste { border-top: 0; border-radius: 0 0 var(--r) var(--r); }
 .kalem { padding: 5px 13px; border-top: 1px solid var(--cizgi-acik); display: flex; gap: 10px; align-items: center; cursor: pointer; min-height: 42px; }
 .liste > .kalem:first-child { border-top: 0; }
-.kalem[data-kalem]:hover, .kalem[data-har]:hover, .kalem[data-plan]:hover, .kalem[data-mal]:hover, .kalem[data-git]:hover, .kalem[data-duzenli]:hover, .kalem[data-kart]:hover, a.kalem:hover, button.kalem:hover { background: #F5F8FA; }
+.kalem[data-kalem]:hover, .kalem[data-har]:hover, .kalem[data-plan]:hover, .kalem[data-mal]:hover, .kalem[data-git]:hover, .kalem[data-duzenli]:hover, .kalem[data-kart]:hover, .kalem[data-hat]:hover, a.kalem:hover, button.kalem:hover { background: #F5F8FA; }
 .kalem > .esnek { flex: 1; min-width: 0; }
+.hat-gun { flex: none; width: 42px; padding: 3px 0 4px; border-radius: 8px; background: var(--bant); text-align: center; font-size: 11.5px; line-height: 1.2; color: var(--soluk); }
+.hat-gun b { display: block; font-size: 16px; line-height: 1.15; color: var(--yazi); }
+.hat-gun.yakin { background: var(--turuncu-zemin); color: var(--turuncu); }
+.hat-gun.gecti { background: var(--kirmizi-zemin); color: var(--kirmizi); }
+.hat-gun.gecti b { color: var(--kirmizi); }
+.hat-gun.yakin b { color: var(--turuncu); }
 .kalem .ad { font-weight: 600; font-size: 14px; }
 .kalem .fiyat { white-space: nowrap; }
 a.kalem { color: inherit; text-decoration: none; }

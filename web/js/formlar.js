@@ -211,13 +211,14 @@ export function planPenceresi(p, sonra) {
     ${p.notlar && p.notlar !== String(p.tutar) ? `<p class="soluk">${esc(p.notlar)}</p>` : ''}
     <div class="dugmeler"><button class="btn" id="p-ger">${giris ? 'Para geldi' : 'Ödendi'}</button><button class="btn ikincil" id="p-duz">Düzenle</button><button class="btn ikincil" data-kapat>Kapat</button></div>`, (m, kapat) => {
     $('#p-duz', m).onclick = () => { kapat(); planFormu({ ...p }, sonra); };
-    $('#p-ger', m).onclick = () => {
-      kapat();
-      const tekneli = giris && p.siparis_id;
-      hareketFormu({ tarih: bugun(), yon: p.yon, kategori: p.kategori, siparis_id: p.siparis_id, karsi_taraf: p.kalem, doviz: p.doviz, tutar: p._kalan || p.tutar, kanal: giris ? 'Banka' : '',
-        sozlesme_dovizinde: tekneli ? p._kalan : null, plan_id: giris ? null : p.id, _planiKapat: !giris, ...(ekOdemesi(p) ? { notlar: p.notlar } : {}) }, sonra);
-    };
+    $('#p-ger', m).onclick = () => { kapat(); planOde(p, sonra); };
   });
+}
+// Plandaki satır gerçekleşti: ödeme ya da para girişi penceresi dolu açılır
+export function planOde(p, sonra) {
+  const giris = p.yon === 'giris', tekneli = giris && p.siparis_id;
+  hareketFormu({ tarih: bugun(), yon: p.yon, kategori: p.kategori, siparis_id: p.siparis_id, karsi_taraf: p.kalem, doviz: p.doviz, tutar: p._kalan || p.tutar, kanal: giris ? 'Banka' : '',
+    sozlesme_dovizinde: tekneli ? p._kalan : null, plan_id: giris ? null : p.id, _planiKapat: !giris, ...(ekOdemesi(p) ? { notlar: p.notlar } : {}) }, sonra);
 }
 export const planBul = (id) => V.plan.find((x) => String(x.id) === String(id));
 

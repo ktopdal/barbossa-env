@@ -13,6 +13,7 @@ import { gorKabukKalip, gorTekneMaliyet } from './maliyet.js';
 import { gorFinans } from './nakit.js';
 import { gorPersonel, paraDagit } from './personel.js';
 import { gorGecmis } from './gecmis.js';
+import { gorHatirlatma, hatirlatmaFormu, gunlukHatirlatma, aktifSayi } from './hatirlatma.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
 import { gorKurulum, pushSessizYenile } from './kurulum.js';
@@ -82,6 +83,7 @@ const acikAlim = () => V.alim.filter((a) => !a.bitti && !a.taslak).length;
 const MENU = [
   ['YÖNETİM', [
     ['Ana panel', '#/', /^#?\/?$/, 'panel'],
+    ['Hatırlatmalar', '#/hatirlatma', /^#\/hatirlatma/, 'zil', aktifSayi, true],
     ['Siparişler', '#/siparisler', /^#\/(siparisler|tekne\/)/, 'tekne', () => V.siparisler.length],
     ['Müşteriler', '#/musteriler', /^#\/musteri/, 'musteri'],
     ['Finans', '#/nakit', /^#\/nakit/, 'finans'],
@@ -115,7 +117,7 @@ function menuKur() {
   document.body.classList.toggle('girisli', acik);
   $('#yan').hidden = !acik; $('#alt').hidden = !acik;
   ['#menu-ac', '#cikis'].forEach((x) => ($(x).hidden = !acik));
-  ['#ara-ac', '#yedek-al'].forEach((x) => ($(x).hidden = !yon));
+  ['#ara-ac', '#yedek-al', '#zil'].forEach((x) => ($(x).hidden = !yon));
   menuKapat();
   if (!acik) { $('#yan').innerHTML = ''; $('#alt').innerHTML = ''; return; }
   $('#yan').innerHTML = `<a class="logo" href="#/" aria-label="Barbossa, ana panel"><img src="icons/logo-yatay.webp" alt="Barbossa Marine &amp; Yacht" width="87" height="70"></a><div class="ustad">BARBOSSA ERP</div>
@@ -143,11 +145,17 @@ export function menuSay() {
     $('.say', a)?.remove();
     if (n) a.insertAdjacentHTML('beforeend', `<span class="say ${vurgu ? 'vurgu' : ''}">${n}</span>`);
   }));
+  // Zil: zamanı gelmiş hatırlatma sayısı; kurulu programda simgenin üstünde de görünür
+  const n = aktifSayi();
+  $('#zil').innerHTML = `${ikon('zil', 20)}${n ? `<i>${n > 99 ? '99+' : n}</i>` : ''}`;
+  $('#zil').setAttribute('aria-label', n ? `Hatırlatmalar, ${n} kalem` : 'Hatırlatmalar');
+  if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 function menuKapat() { $('#yan').classList.remove('acik'); $('#perde').hidden = true; $('#menu-ac').setAttribute('aria-expanded', 'false'); }
 $('#menu-ac').innerHTML = ikon('menu', 24);
 $('#geri').innerHTML = ikon('geri', 22);
 $('#ara-ac').innerHTML = `${ikon('ara', 18)}<span>Programda ara</span><kbd>/</kbd>`;
+$('#zil').innerHTML = ikon('zil', 20);
 $('#yedek-al').innerHTML = `${ikon('indir', 19)}<span>Yedek indir</span>`;
 $('#cikis').innerHTML = `${ikon('cikis', 19)}<span>Çıkış</span>`;
 $('#menu-ac').onclick = () => { $('#yan').classList.add('acik'); $('#perde').hidden = false; $('#menu-ac').setAttribute('aria-expanded', 'true'); };
@@ -170,14 +178,14 @@ document.addEventListener('keydown', (e) => {
 function hizliEkle() {
   const l = [['para', 'finans', 'Para girişi', 'Müşteriden ya da başka yerden gelen'], ['odeme', 'finans', 'Ödeme', 'Kasadan ya da karttan çıkan'], ['personel', 'personel', 'Personele para', 'Bir ya da birkaç kişiye verilen'], ['#/satinalma', 'satinalma', 'Satın alma talebi', 'Tekneye ya da genele alınacaklar'],
     ...(V.alim.some((a) => !a.taslak && a.gelen < a.kalemler.length) ? [['#/satinalma/talepler', 'envanter', 'Mal geldi', 'Bekleyen taleplerden birini seç']] : []),
-    ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma']];
+    ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma'], ['hatirlatma', 'zil', 'Hatırlatma', 'Günü olan ödeme, alacak ya da senet']];
   modal(`<h2>Hızlı ekle</h2><div class="liste" style="margin-top:10px">${l.map(([k, ik, ad, not]) => `<button type="button" class="kalem" data-h="${k}"><span style="color:var(--ana)">${ikon(ik, 22)}</span><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></button>`).join('')}</div>
     <div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => $$('[data-h]', m).forEach((b) => (b.onclick = async () => {
     const k = b.dataset.h;
     kapat();
     if (k[0] === '#') { location.hash = k; return; }
     if (!V.h) await (await import('./veri.js')).yukle();
-    ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), personel: () => paraDagit(rota), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
+    ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), personel: () => paraDagit(rota), hatirlatma: () => hatirlatmaFormu(rota), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
   })));
 }
 
@@ -194,6 +202,7 @@ const ROTALAR = [
   [/^#\/musteriler$/, gorMusteriler, Y],
   [/^#\/musteri\/([\w%:.-]+)$/, gorMusteri, Y],
   [/^#\/nakit(?:\/(ozet|hafta|hareket|duzenli|plan))?(?:\/(\d+))?$/, gorFinans, Y],
+  [/^#\/hatirlatma(?:\/(odeme|alacak|senet))?$/, gorHatirlatma, Y],
   [/^#\/personel(?:\/([^/]+))?$/, gorPersonel, Y],
   [/^#\/uretim$/, gorUretim, Y],
   [/^#\/satinalma(?:\?(.*))?$/, (q) => (yonetici() ? gorSatinalma('yeni', q) : gorTalepSatinalma()), { yetki: yetkili }],
@@ -237,7 +246,7 @@ async function rota() {
     menuKapat(); menuIsaretle();
     window.scrollTo(0, 0);
     const bekle = setTimeout(() => { if (no === gezinti.no) icerik.innerHTML = '<div class="bos">Yükleniyor…</div>'; }, 300);
-    try { await fn(...m.slice(1)); clearTimeout(bekle); menuSay(); } catch (e) {
+    try { await fn(...m.slice(1)); clearTimeout(bekle); menuSay(); if (yonetici() && V.h && no === gezinti.no && /^#?\/?$/.test(h)) gunlukHatirlatma(rota); } catch (e) {
       clearTimeout(bekle);
       console.error(e);
       if (no === gezinti.no) icerik.innerHTML = `<div class="bos">Sayfa açılamadı: ${esc(e.message)}<div class="ara"></div><button class="btn" id="yeniden">Tekrar dene</button></div>`;

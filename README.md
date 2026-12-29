@@ -13,6 +13,7 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `web/js/veri.js` | Bütün veriler ve hesaplar. Ekranlar yalnız buradan okur |
 | `web/js/formlar.js` | Kayıt pencereleri (para girişi, ödeme, plan, sipariş, maliyet) |
 | `web/js/panel.js`, `nakit.js` | Ana panel; Finans (özet, hareketler, düzenli ödemeler, plan, 13 hafta) |
+| `web/js/hatirlatma.js` | Hatırlatmalar: günü yaklaşan ödeme ve alacaklar, senetler, erteleme; zil ve günlük pencere |
 | `web/js/personel.js`, `duzenli.js` | Personel (maaş, alacak, verilen para); düzenli ödemeler ve abonelikler |
 | `web/js/tekne.js`, `musteri.js` | Siparişler, teslim takvimi, tekne sayfası, üretim takibi; müşteriler ve cari |
 | `web/js/satinalma.js`, `fis.js`, `siparisdosya.js` | Satın alma ekranı ve sekmeleri; fiş (mal gelişi, ödeme, ek masraf); satın almacıya giden metin, PDF, Excel, CSV (hiçbirinde fiyat yazmaz) |
