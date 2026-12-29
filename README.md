@@ -20,11 +20,15 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `web/js/tedarikci.js`, `malzeme.js`, `maliyet.js` | Tedarikçi seçme penceresi ve kartları; envanter; kabuk, kalıp ve tekne maliyeti |
 | `web/js/gunluk.js`, `gecmis.js` | Değişiklik günlüğü (her yazmanın önceki ve sonraki hâli) ve geri alma |
 | `web/js/arama.js` | Programın her yerinde arama |
+| `web/js/bilgi.js`, `ozet.js`, `ozetbelge.js` | Müşteri özeti: 15 günde bir giden tek sayfalık PDF; `tuval.js` aynı sayfayı ekranda çizer, `web/img/hazir/` modelin hazır fotoğrafları |
+| `web/js/kur.js`, `kurulum.js` | Finans > Kurlar (ING alış, Merkez Bankası satış); telefona kurulum, bildirimleri açma ve saatleri |
+| `web/js/kanal.js` | Diğer APP > Kanal Oran APP: satış kanallarında fiyat ve net hesabı |
 | `web/js/yedek.js`, `excel.js`, `pdf.js` | Yedek indirme ve yedekten dönme; kütüphanesiz .xlsx yazıcı/okuyucu ve PDF yazıcı |
 | `supabase/migrations/` | Veritabanı şeması, roller ve satır güvenliği (RLS) kuralları |
 | `supabase/seed.sql` | Eski başlangıç verisi (repoda yok). Güncel liste V31 "Sky 11 Envanter" sayfasından aktarıldı (28.12.2026) |
 | `supabase/functions/admin-users` | Yönetici işlemleri: kullanıcı ekleme, şifre sıfırlama, kilitleme |
-| `supabase/functions/push` | Web push bildirimleri |
+| `supabase/functions/push` | Usta talepleri için web push bildirimleri |
+| `supabase/functions/gunluk` | Günlük iş: kurları kaydeder, sabah ve gün ortası telefona bildirim gönderir. Zamanlayıcısı `0003_zamanlayici.sql` |
 | `scripts/veri_uret.py` | Excel "App Veri" sayfasının CSV'sinden `seed.sql` üretir |
 | `scripts/test/` | Yerel PostgreSQL üzerinde RLS testleri |
 
@@ -40,7 +44,7 @@ Kilitlenen kullanıcının tüm veri erişimi RLS ile anında kesilir; uygulama 
 
 Talepler `maliyet_kalemleri` tablosunda `kapsam = 'satinalma'` satırlarıdır; alanların anlamı `web/js/veri.js` içinde yazılıdır. Ödenen tutar saklanmaz, notunda talep numarası geçen kasa çıkışlarından tedarikçiye ve para birimine göre hesaplanır.
 
-Müşteri, tedarikçi, personel ve düzenli ödeme kartları ile değişiklik günlüğü, `nakit_ayarlar` tablosunda `musteri:…`, `tedarikci:…`, `personel:…`, `duzenli:…` ve `gecmis:…` anahtarlı JSON kayıtlardır. Aylık maaşlar ve düzenli ödemelerin vadeleri bu kartlardan hesaplanır, ayrıca satır yazılmaz; kartla yapılan ödemeler kasadan değil kart borcundan düşer.
+Müşteri, tedarikçi, personel ve düzenli ödeme kartları ile değişiklik günlüğü, `nakit_ayarlar` tablosunda `musteri:…`, `tedarikci:…`, `personel:…`, `duzenli:…`, `bilgi:…` ve `gecmis:…` anahtarlı JSON kayıtlardır. `kur_ing`, `kur_tcmb` ve `bildirim_son` kayıtlarını sunucudaki günlük iş, `bildirim_kuyrugu` kaydını program yazar. Aylık maaşlar ve düzenli ödemelerin vadeleri bu kartlardan hesaplanır, ayrıca satır yazılmaz; kartla yapılan ödemeler kasadan değil kart borcundan düşer.
 
 ## Önceki görünüme dönüş
 
@@ -53,4 +57,4 @@ Bildirimler: talep açılınca satın almaya ve yöneticiye; satın alınırken 
 
 ## Yeni bölüm eklemek
 
-`web/js/app.js` içindeki `ROTALAR` listesine bir satır ve bir `gorXxx()` fonksiyonu eklemek yeterlidir. Yeni sayfa türleri için `sayfa_turu` enum'una değer eklenir.
+`web/js/app.js` içindeki `ROTALAR` listesine bir satır ve bir `gorXxx()` fonksiyonu eklemek yeterlidir. Menünün altındaki "Diğer APP" için aynı dosyadaki `DIGER` listesine de bir satır eklenir. Yeni sayfa türleri için `sayfa_turu` enum'una değer eklenir.
