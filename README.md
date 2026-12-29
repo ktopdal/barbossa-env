@@ -1,18 +1,24 @@
 # Barbossa ERP
 
-Telefona kurulan (PWA) tekne üretim, satınalma ve para takibi. Adres: env.barbossa.com.tr. Arayüz GitHub Pages'te, veritabanı ve giriş Supabase'de çalışır.
+Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.barbossa.com.tr. Arayüz GitHub Pages'te, veritabanı ve giriş Supabase'de çalışır.
+
+"Sipariş" yalnız müşterinin tekne siparişidir; malzeme tarafında "satın alma talebi / fişi" denir.
 
 ## Klasörler
 
 | Yol | İçerik |
 | --- | --- |
 | `web/` | Uygulamanın kendisi (derleme gerekmez). Ayarlar: `web/js/config.js` |
-| `web/js/veri.js` | Para ve tekne verileri, bütün hesaplar. Ekranlar yalnız buradan okur |
-| `web/js/formlar.js` | Kayıt pencereleri (para girişi, ödeme, plan, tekne, maliyet) |
-| `web/js/panel.js`, `tekne.js`, `satinalma.js`, `nakit.js`, `malzeme.js` | Ekranlar |
-| `web/js/siparisdosya.js` | Satınalmacıya giden metin, PDF, Excel ve CSV (hiçbirinde fiyat yazmaz) |
-| `web/js/pdf.js`, `excel.js` | Kütüphanesiz PDF ve .xlsx yazıcı |
-| `web/js/yedek.js` | Bütün kayıtları tek Excel dosyasına indirir |
+| `web/js/app.js`, `ortak.js`, `ikon.js` | Oturum, menü, yönlendirme; ortak yardımcılar; ikonlar |
+| `web/js/veri.js` | Bütün veriler ve hesaplar. Ekranlar yalnız buradan okur |
+| `web/js/formlar.js` | Kayıt pencereleri (para girişi, ödeme, plan, sipariş, maliyet) |
+| `web/js/panel.js`, `nakit.js` | Ana panel; Finans (özet, hareketler, plan, 13 hafta) |
+| `web/js/tekne.js`, `musteri.js` | Siparişler, teslim takvimi, tekne sayfası, üretim takibi; müşteriler ve cari |
+| `web/js/satinalma.js`, `fis.js`, `siparisdosya.js` | Satın alma ekranı ve sekmeleri; fiş (mal gelişi, ödeme, ek masraf); satın almacıya giden metin, PDF, Excel, CSV (hiçbirinde fiyat yazmaz) |
+| `web/js/tedarikci.js`, `malzeme.js`, `maliyet.js` | Tedarikçi seçme penceresi ve kartları; envanter; kabuk, kalıp ve tekne maliyeti |
+| `web/js/gunluk.js`, `gecmis.js` | Değişiklik günlüğü (her yazmanın önceki ve sonraki hâli) ve geri alma |
+| `web/js/arama.js` | Programın her yerinde arama |
+| `web/js/yedek.js`, `excel.js`, `pdf.js` | Yedek indirme ve yedekten dönme; kütüphanesiz .xlsx yazıcı/okuyucu ve PDF yazıcı |
 | `supabase/migrations/` | Veritabanı şeması, roller ve satır güvenliği (RLS) kuralları |
 | `supabase/seed.sql` | Eski başlangıç verisi (repoda yok). Güncel liste V31 "Sky 11 Envanter" sayfasından aktarıldı (28.12.2026) |
 | `supabase/functions/admin-users` | Yönetici işlemleri: kullanıcı ekleme, şifre sıfırlama, kilitleme |
@@ -23,23 +29,25 @@ Telefona kurulan (PWA) tekne üretim, satınalma ve para takibi. Adres: env.barb
 ## Roller
 
 - **Yönetici**: her şeyi görür; kullanıcı ekler, şifre sıfırlar, hesap kilitler.
-- **Satınalma**: her şeyi görür; sipariş, maliyet ve paket ekranları.
+- **Satın alma**: usta taleplerinden alınacaklar listesi, maliyet ve paket ekranları.
 - **Usta**: yalnızca kendisine atanan ürün gruplarını görür (her tekne ve Genel'de). Fiyat, not ve paket tablolarına veritabanı seviyesinde erişemez.
 
 Kilitlenen kullanıcının tüm veri erişimi RLS ile anında kesilir; uygulama canlı olarak bunu fark edip oturumu kapatır.
 
-## Satınalma siparişleri
+## Satın alma kayıtları
 
-Siparişler `maliyet_kalemleri` tablosunda `kapsam = 'satinalma'` satırlarıdır; alanların anlamı `web/js/veri.js` içinde yazılıdır. Ödenen tutar saklanmaz, notunda sipariş numarası geçen kasa çıkışlarından hesaplanır.
+Talepler `maliyet_kalemleri` tablosunda `kapsam = 'satinalma'` satırlarıdır; alanların anlamı `web/js/veri.js` içinde yazılıdır. Ödenen tutar saklanmaz, notunda talep numarası geçen kasa çıkışlarından tedarikçiye ve para birimine göre hesaplanır.
+
+Müşteri ve tedarikçi kartları ile değişiklik günlüğü, `nakit_ayarlar` tablosunda `musteri:…`, `tedarikci:…` ve `gecmis:…` anahtarlı JSON kayıtlardır.
 
 ## Önceki görünüme dönüş
 
-Yeni görünümden önceki son sürüm: `75e4f33`. Dönmek için `git revert` ya da o sürümdeki `web/` klasörünü geri koymak yeter; veritabanı aynıdır.
+Bu görünümden önceki son sürüm: `8828293`. Dönmek için `git revert` ya da o sürümdeki `web/` klasörünü geri koymak yeter; veritabanı aynıdır.
 
 ## Talep akışı
 
-Talep → Sipariş verildi → Alındı → Takıldı (ayrıca Gerek yok). Her değişiklik `talep_hareketleri` tablosuna kim ve ne zaman bilgisiyle yazılır.
-Bildirimler: talep açılınca satınalma ve yöneticiye; sipariş verilince ve alınınca talebi açan ustaya.
+Talep → Satın alınıyor → Alındı → Takıldı (ayrıca Gerek yok). Her değişiklik `talep_hareketleri` tablosuna kim ve ne zaman bilgisiyle yazılır.
+Bildirimler: talep açılınca satın almaya ve yöneticiye; satın alınırken ve alınınca talebi açan ustaya.
 
 ## Yeni bölüm eklemek
 

@@ -1,24 +1,24 @@
-// Barbossa ERP - kütüphanesiz .xlsx yazıcı (yedek ve sipariş dosyaları)
+// Barbossa ERP - kütüphanesiz .xlsx yazıcı ve okuyucu (yedek, liste ve talep dosyaları)
 const xml = (v) => String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const kolon = (i) => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
 const gunNo = (iso) => (Date.parse(iso.slice(0, 10) + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5;
 // Biçimler (styles.xml içindeki sıra)
 export const BICIM = { duz: 0, baslik: 1, gun: 2, kusurat: 3, buyuk: 4, kalin: 5, hucre: 6, hucreSayi: 7, hucreBaslik: 8, gunSol: 9, sar: 10 };
 
-// satirlar: [[değer, …], …]; değer yerine { v, s: BICIM.… } da verilebilir
+// satirlar: [[değer, …], …]; değer yerine { v, s: BICIM.… } da verilebilir; metin: tarihe benzese de yazı olarak kalır
 // baslik: başlık satırının sırası (üstündekiler serbest); cerceve: hücreler çizgili; birlesim: ['B4:F4']; yukseklik: { satır: punto }; kagit: tek sayfa enine sığdır
 function sayfaXml(satirlar, { baslik = 0, genislik, cerceve = false, birlesim = [], yukseklik = {}, kagit = false } = {}) {
   const gen = [], en = Math.max(1, ...satirlar.map((r) => r.length));
   const govde = satirlar.map((r, y) => `<row r="${y + 1}"${yukseklik[y] ? ` ht="${yukseklik[y]}" customHeight="1"` : ''}>${Array.from({ length: y >= baslik && cerceve ? en : r.length }, (_, x) => {
-    let v = r[x], s;
-    if (v !== null && typeof v === 'object') ({ v, s } = v);
+    let v = r[x], s, metin;
+    if (v !== null && typeof v === 'object') ({ v, s, metin } = v);
     const yer = kolon(x) + (y + 1), tablo = y > baslik && cerceve;
     if (v == null || v === '') return tablo || (y === baslik && cerceve) ? `<c r="${yer}" s="${y === baslik ? BICIM.hucreBaslik : BICIM.hucre}"/>` : '';
     if (y >= baslik) gen[x] = Math.min(60, Math.max(gen[x] || 9, String(v).length + 2));
     if (y === baslik) return `<c r="${yer}" s="${cerceve ? BICIM.hucreBaslik : BICIM.baslik}" t="inlineStr"><is><t>${xml(v)}</t></is></c>`;
     if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${yer}" s="${s ?? (tablo ? BICIM.hucreSayi : Number.isInteger(v) ? BICIM.duz : BICIM.kusurat)}"><v>${v}</v></c>`;
     if (typeof v === 'boolean') return `<c r="${yer}" t="b"><v>${v ? 1 : 0}</v></c>`;
-    if (/^\d{4}-\d\d-\d\d$/.test(v)) return `<c r="${yer}" s="${s ?? BICIM.gun}"><v>${gunNo(v)}</v></c>`;
+    if (!metin && /^\d{4}-\d\d-\d\d$/.test(v)) return `<c r="${yer}" s="${s ?? BICIM.gun}"><v>${gunNo(v)}</v></c>`;
     return `<c r="${yer}" s="${s ?? (tablo ? BICIM.hucre : BICIM.duz)}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
   }).join('')}</row>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${kagit ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"><pane ySplit="${baslik + 1}" topLeftCell="A${baslik + 2}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
@@ -69,3 +69,38 @@ export function xlsx(sayfalar) {
     ...sayfalar.map(([, satirlar, o], i) => [`xl/worksheets/sheet${i + 1}.xml`, sayfaXml(satirlar, o)]),
   ]);
 }
+
+// ------------------------------------------------------------------ okuyucu: { 'Sayfa adı': [[değer, …], …] }
+async function ac(buf) {
+  const v = new DataView(buf), b = new Uint8Array(buf), dec = new TextDecoder(), d = {};
+  let son = b.length - 22;
+  while (son >= 0 && v.getUint32(son, true) !== 0x06054B50) son--;
+  if (son < 0) throw new Error('Bu dosya bir Excel dosyası değil');
+  let yer = v.getUint32(son + 16, true);
+  for (let n = v.getUint16(son + 10, true); n > 0; n--) {
+    const usul = v.getUint16(yer + 10, true), boy = v.getUint32(yer + 20, true), ad = v.getUint16(yer + 28, true), ek = v.getUint16(yer + 30, true), not = v.getUint16(yer + 32, true), bas = v.getUint32(yer + 42, true);
+    const isim = dec.decode(b.subarray(yer + 46, yer + 46 + ad)), veri = bas + 30 + v.getUint16(bas + 26, true) + v.getUint16(bas + 28, true), parca = b.subarray(veri, veri + boy);
+    if (/\.(xml|rels)$/.test(isim)) d[isim] = usul === 0 ? dec.decode(parca) : await new Response(new Blob([parca]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    yer += 46 + ad + ek + not;
+  }
+  return d;
+}
+export async function xlsxOku(dosya) {
+  const d = await ac(await dosya.arrayBuffer()), x = (y) => new DOMParser().parseFromString(d[y] || '<x/>', 'application/xml'), t = (e, ad) => [...e.getElementsByTagName(ad)];
+  if (!d['xl/workbook.xml']) throw new Error('Bu dosya bir Excel dosyası değil');
+  const metin = (e) => t(e, 't').map((y) => y.textContent).join(''), ortak = t(x('xl/sharedStrings.xml'), 'si').map(metin);
+  const bag = Object.fromEntries(t(x('xl/_rels/workbook.xml.rels'), 'Relationship').map((r) => [r.getAttribute('Id'), r.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/')]));
+  return Object.fromEntries(t(x('xl/workbook.xml'), 'sheet').map((s) => {
+    const satirlar = [];
+    for (const r of t(x(bag[s.getAttribute('r:id')]), 'row')) {
+      const l = [];
+      for (const c of t(r, 'c')) {
+        const k = c.getAttribute('r').replace(/\d+/, ''), i = [...k].reduce((n, h) => n * 26 + h.charCodeAt(0) - 64, 0) - 1, tur = c.getAttribute('t'), ham = t(c, 'v')[0]?.textContent;
+        l[i] = tur === 'inlineStr' ? metin(c) : tur === 's' ? ortak[Number(ham)] : tur === 'b' ? ham === '1' : tur === 'str' ? ham : ham == null || ham === '' ? null : Number(ham);
+      }
+      satirlar[Number(r.getAttribute('r')) - 1] = Array.from(l, (y) => y ?? null);
+    }
+    return [s.getAttribute('name'), Array.from(satirlar, (y) => y || [])];
+  }));
+}
+export const gunOku = (n) => new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5).toISOString().slice(0, 10);

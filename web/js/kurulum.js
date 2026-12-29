@@ -32,7 +32,7 @@ export async function gorKurulum() {
         <li>Ana ekrandaki simgeden açıp giriş yapın, sonra bildirimleri açın.</li></ol>`}</div>
     <div class="kart"><h2>Bildirimler</h2>
       <p class="soluk">${!pushDestek ? (ios && !kurulu ? 'Önce uygulamayı ana ekrana ekleyin ve oradan açın.' : 'Bu tarayıcı bildirimleri desteklemiyor.')
-        : izin === 'granted' ? 'Bildirim izni verilmiş.' : izin === 'denied' ? 'Bildirimler engellenmiş. Telefon ayarlarından Barbossa ERP için bildirimlere izin verin.' : 'Talep, sipariş ve teslim bildirimleri için açın.'}</p>
+        : izin === 'granted' ? 'Bildirim izni verilmiş.' : izin === 'denied' ? 'Bildirimler engellenmiş. Telefon ayarlarından Barbossa ERP için bildirimlere izin verin.' : 'Usta talepleri ve teslim bildirimleri için açın.'}</p>
       ${pushDestek && D.ben ? '<button class="btn tam" id="push-btn">Bildirimleri aç</button><div class="ara"></div><button class="btn ikincil tam" id="push-test">Bu cihazın kaydını yenile</button>' : ''}
       ${!D.ben ? '<p class="soluk">Bildirimleri açmak için önce giriş yapın.</p>' : ''}</div>
     ${!D.ben ? '<a class="btn tam" href="#/giris">Giriş sayfasına dön</a>' : ''}`;

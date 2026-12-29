@@ -1,10 +1,8 @@
 // Barbossa ERP service worker: çevrimdışı kabuk + web push
-const SURUM = 'barbossa-erp-v14';
-const KABUK = ['./', 'index.html', 'manifest.webmanifest', 'css/yazi.css', 'css/style.css', 'js/vendor/supabase.js',
-  ...['app', 'config', 'excel', 'formlar', 'kurulum', 'malzeme', 'nakit', 'ortak', 'panel', 'pdf', 'pdf-yazi', 'satinalma', 'siparisdosya', 'talep', 'tekne', 'veri', 'yedek', 'yonetim'].map((m) => `js/${m}.js`),
-  ...['400', '500', '600', '700'].flatMap((k) => [`fonts/barlow-latin-${k}-normal.woff2`, `fonts/barlow-latin-ext-${k}-normal.woff2`]),
-  'fonts/barlow-semi-condensed-latin-600-normal.woff2', 'fonts/barlow-semi-condensed-latin-ext-600-normal.woff2',
-  'icons/logo-beyaz.webp', 'icons/logo-siparis.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const SURUM = 'barbossa-erp-v15';
+const KABUK = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'js/vendor/supabase.js',
+  ...['app', 'arama', 'config', 'excel', 'fis', 'formlar', 'gecmis', 'gunluk', 'ikon', 'kurulum', 'maliyet', 'malzeme', 'musteri', 'nakit', 'ortak', 'panel', 'pdf', 'pdf-yazi', 'satinalma', 'siparisdosya', 'talep', 'tedarikci', 'tekne', 'veri', 'yedek', 'yonetim'].map((m) => `js/${m}.js`),
+  'icons/logo-beyaz.webp', 'icons/logo-yatay.webp', 'icons/logo-siparis.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SURUM).then((c) => c.addAll(KABUK.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

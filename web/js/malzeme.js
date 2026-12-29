@@ -1,30 +1,95 @@
-// Barbossa ERP - malzeme listeleri (tekne, Genel ve şablon sayfaları)
-import { sb, D, $, $$, icerik, esc, para, adetFmt, rozet, yetkili, yonetici, trKucuk, sayiOku, sayiYaz, bildir, hataVarsa, baslik, bekci, modal, sayfalarYukle, hepsiniGetir } from './ortak.js';
-import { V, yukle, dv, kalemAnahtar, sonFiyatlar } from './veri.js';
+// Barbossa ERP - envanter: her teknenin malzeme listesi, ortak listeler ve taslak
+import { sb, D, $, $$, icerik, esc, ikon, para, adetFmt, yetkili, yonetici, sade, sayiOku, bildir, hataVarsa, baslik, bekci, modal, sayfalarYukle, excelDugme } from './ortak.js';
+import { V, yukle, kalemleriYukle, kalemAyir, kalemYaz, kalemAnahtar, taslakListe, sonFiyatlar, fiyatGecmisi, tedAd, tedAnahtar, notlariKopyala, dv, gunAy, sipAd } from './veri.js';
+import { formModal } from './formlar.js';
+import { istenenler } from './satinalma.js';
+import { listeIndir } from './yedek.js';
 
-// ------------------------------------------------------------------
-// Envanter: bütün malzeme listeleri
-// ------------------------------------------------------------------
-export async function gorEnvanter() {
+const S = { liste: null, grup: '', ara: '', sekme: 'liste' };
+const BIRIM = { TL: 'TRY', EUR: 'EUR', USD: 'USD' };
+
+export async function gorEnvanter(id, q) {
   const gecerli = bekci();
-  baslik('Envanter', { geri: false, alt: 'Her teknenin malzeme listesi ayrı.', eylem: '<button type="button" class="btn ikincil" id="yeni-liste">Yeni liste</button>' });
-  const [, k] = await Promise.all([sayfalarYukle(), hepsiniGetir('kalemler', 'id,kod,sayfa_id'), yonetici() ? yukle() : null]);
-  hataVarsa(k.error);
+  baslik('Envanter', { geri: false, alt: null });
+  await Promise.all([yonetici() ? yukle() : null, D.sayfalar.length ? null : sayfalarYukle()]);
+  await kalemleriYukle();
   if (!gecerli()) return;
-  const say = new Map();
-  k.data.forEach((x) => say.set(x.sayfa_id, (say.get(x.sayfa_id) || 0) + 1));
-  const satir = (s) => {
-    const tekne = V.siparisler.find((x) => x.sayfa_id === s.id);
-    const satirlar = tekne ? V.alim.filter((a) => !a.taslak && a.tekne === tekne.id).flatMap((a) => a.kalemler) : [];
-    const gelen = satirlar.filter((m) => m.hazir != null).length, n = say.get(s.id) || 0;
-    return `<a class="kalem" href="#/sayfa/${s.id}" style="color:inherit;text-decoration:none"><span class="esnek"><span class="ad">${esc(s.ad)}</span>
-      <span class="soluk" style="display:block">${[n ? `${n} kalem` : 'Liste henüz boş', satirlar.length ? `${satirlar.length} kalem sipariş verildi, ${gelen} tanesi geldi` : ''].filter(Boolean).join(' · ')}</span></span></a>`;
+  const aktif = D.sayfalar.filter((s) => s.aktif), arsiv = D.sayfalar.filter((s) => !s.aktif), say = (s) => V.kalemler.filter((k) => k.sayfa_id === s.id).length;
+  const sayfa = D.sayfalar.find((s) => s.id === Number(id)) || D.sayfalar.find((s) => s.id === S.liste) || aktif.find((s) => s.tur === 'tekne') || D.sayfalar[0];
+  if (!sayfa) { icerik.innerHTML = '<div class="bos">Malzeme listesi yok.</div>'; return; }
+  if (S.liste !== sayfa.id) Object.assign(S, { liste: sayfa.id, grup: '', sekme: 'liste' });
+  if (q) Object.assign(S, { ara: new URLSearchParams(q).get('ara') || '', grup: '', sekme: 'liste' }); // programdaki aramadan gelindi
+  const tekne = yonetici() ? V.siparisler.find((x) => x.sayfa_id === sayfa.id) : null, yenile = () => gorEnvanter(sayfa.id);
+  let kalemler = V.kalemler.filter((k) => k.sayfa_id === sayfa.id), notlar = [], paketler = [];
+  const sor = [sb.from('kalem_fiyatlari').select('kalem_id,birim_fiyat,fiyat,para_birimi')];
+  if (!sayfa.aktif) sor.push(sb.from('kalemler').select('*').eq('sayfa_id', sayfa.id).order('sira').order('id'), sb.from('sayfa_notlari').select('*').eq('sayfa_id', sayfa.id).order('sira'), sb.from('paketler').select('*').eq('sayfa_id', sayfa.id).order('sira'));
+  const [f, k, n, p] = await Promise.all(sor);
+  if (!gecerli()) return;
+  if (k) { hataVarsa(k.error); kalemler = k.data.map(kalemAyir); notlar = n.data || []; paketler = p.data || []; }
+  const fiyat = new Map((f.data || []).map((x) => [x.kalem_id, x])), son = yonetici() ? sonFiyatlar() : new Map(), once = tekne ? istenenler(tekne.id) : new Map();
+  const grupAd = new Map(D.gruplar.map((g) => [g.id, g.ad])), gruplar = [...new Set(kalemler.map((x) => x.grup_id))].sort((a, b) => D.gruplar.findIndex((g) => g.id === a) - D.gruplar.findIndex((g) => g.id === b));
+  const durum = (x) => once.get(kalemAnahtar(x)) || '', fiyatYaz = (x) => { const y = fiyat.get(x.id); return son.has(kalemAnahtar(x)) ? dv(son.get(kalemAnahtar(x))) : y?.birim_fiyat != null ? dv(y.birim_fiyat, BIRIM[y.para_birimi] || y.para_birimi) : y?.fiyat != null ? `${dv(y.fiyat, BIRIM[y.para_birimi] || y.para_birimi)} toplam` : ''; };
+  const SUZ = [['d:yok', 'Henüz istenmeyenler', (x) => tekne && !durum(x)], ['d:istendi', 'İstenenler', (x) => durum(x) === 'istendi'], ['d:geldi', 'Gelenler', (x) => durum(x) === 'geldi'], ['e:yedek', 'Yedek ve opsiyonel', (x) => x.liste], ['e:miktar', 'Miktarı yazılmamış', (x) => x.adet == null], ['e:ted', 'Tedarikçisi yazılmamış', (x) => !x.tedarikci], ['e:not', 'Notu olanlar', (x) => x.not], ['e:fiyat', 'Fiyatı bilinenler', (x) => fiyatYaz(x)]];
+  const tedler = [...new Map(kalemler.filter((x) => x.tedarikci).map((x) => [tedAnahtar(x.tedarikci), tedAd(x.tedarikci)]))].sort((a, b) => a[1].localeCompare(b[1], 'tr'));
+  const suzer = (x) => { const g = S.grup, d = g.slice(2); return !g || (g[0] === 'g' ? String(x.grup_id) === d : g[0] === 't' ? x.tedarikci && tedAnahtar(x.tedarikci) === d : SUZ.find(([a]) => a === g)?.[2](x)); };
+  if (S.grup && !kalemler.some(suzer)) S.grup = '';
+  const sec = (deger, ad, adet) => (adet ? `<option value="${esc(deger)}" ${S.grup === deger ? 'selected' : ''}>${esc(ad)} (${adet})</option>` : '');
+  baslik('Envanter', { geri: false, alt: '', eylem: yetkili() ? `${excelDugme('e-excel')}<button type="button" class="btn ikincil" id="e-liste">${ikon('ayar', 16)}Listeler</button><button type="button" class="btn" id="e-ekle">${ikon('arti', 17)}Ürün ekle</button>` : '' });
+
+  const sekme = notlar.length || paketler.length ? `<div class="sekmeler">${[['liste', 'Ürünler'], ['notlar', `Notlar (${notlar.length})`], ['paketler', `Paketler (${paketler.length})`]].map(([a, ad]) => `<button type="button" data-sekme="${a}" aria-pressed="${S.sekme === a}">${ad}</button>`).join('')}</div>` : '';
+  const secenek = (s) => `<option value="${s.id}" ${s.id === sayfa.id ? 'selected' : ''}>${esc(s.ad)}${s.aktif ? ` (${say(s)})` : ''}</option>`;
+  icerik.innerHTML = `<div class="alim-ust"><select id="e-sec" aria-label="Malzeme listesi"><optgroup label="Tekneler">${aktif.filter((s) => s.tur === 'tekne').map(secenek).join('')}</optgroup><optgroup label="Ortak listeler">${aktif.filter((s) => s.tur !== 'tekne').map(secenek).join('')}</optgroup>${arsiv.length ? `<optgroup label="Arşiv">${arsiv.map(secenek).join('')}</optgroup>` : ''}</select>
+      <select id="e-grup" aria-label="Göster"><option value="">Bütün ürünler (${kalemler.length})</option><optgroup label="Durum">${SUZ.map(([a, ad, g]) => sec(a, ad, kalemler.filter(g).length)).join('')}</optgroup><optgroup label="Ürün grubu">${gruplar.map((g) => sec('g:' + g, grupAd.get(g) || 'Diğer', kalemler.filter((x) => x.grup_id === g).length)).join('')}</optgroup><optgroup label="Tedarikçi">${tedler.map(([a, ad]) => sec('t:' + a, ad, kalemler.filter((x) => x.tedarikci && tedAnahtar(x.tedarikci) === a).length)).join('')}</optgroup></select>
+      <input id="e-ara" type="search" autocomplete="off" placeholder="Kalem ya da tedarikçi ara" aria-label="Kalem ya da tedarikçi ara" value="${esc(S.ara)}"></div>${sekme}
+    ${!sayfa.aktif ? '<div class="ipucu" style="margin-bottom:8px">Bu, arşivdeki eski liste. Yeni alımlarda kullanılmaz.</div>' : taslakListe(sayfa) ? '<div class="ipucu" style="margin-bottom:8px">Excel\'deki taslak kalemler, olduğu gibi. Kesinleşenleri teknelerin listesine eklersin.</div>' : ''}<div id="e-govde"></div>`;
+
+  const alt = (x) => [x.olcu, x.marka, x.yer].filter(Boolean).map(esc).concat(x.tedarikci ? `<u>${esc(tedAd(x.tedarikci))}</u>` : []).join(' · ');
+  const rozetler = (x) => `${durum(x) ? `<span class="rozet ${durum(x) === 'geldi' ? 'tamam' : 'bilgi'}">${durum(x)}</span>` : ''}${x.liste ? ` <span class="rozet">${x.liste}</span>` : ''}`;
+  const uyan = () => { const kel = sade(S.ara).split(' ').filter(Boolean); return kalemler.filter((x) => suzer(x) && kel.every((w) => (x._ara = x._ara || sade(`${x.urun} ${x.tur} ${x.marka} ${x.olcu} ${x.yer} ${tedAd(x.tedarikci)} ${x.kod || ''} ${x.tedarikci_kodu} ${x.not} ${grupAd.get(x.grup_id)}`)).includes(w))); };
+  const ciz = () => {
+    if (S.sekme === 'notlar') { $('#e-govde').innerHTML = `<div class="kutu"><table class="t"><thead><tr><th>Kalem</th><th>Detay</th><th>Durum notu</th></tr></thead><tbody>${notlar.map((x) => `<tr data-ac data-not="${x.id}"><th scope="row">${esc(x.kalem)}</th><td>${esc(x.detay)}</td><td>${esc(x.durum_notu)}</td></tr>`).join('')}</tbody></table></div><div class="dugmeler"><button type="button" class="btn ikincil" id="not-ekle">Not ekle</button></div>`; $('#not-ekle').onclick = () => notDuzenle(null, sayfa.id, yenile); $$('[data-not]').forEach((el) => (el.onclick = () => notDuzenle(notlar.find((x) => x.id === Number(el.dataset.not)), sayfa.id, yenile))); return; }
+    if (S.sekme === 'paketler') { $('#e-govde').innerHTML = paketHtml(paketler); paketBagla(paketler, sayfa.id, yenile); return; }
+    const l = uyan(), g = gruplar.filter((x) => l.some((y) => y.grup_id === x)), eksik = [['e:miktar', 'miktarı yazılmamış'], ['e:ted', 'tedarikçisi yazılmamış']].map(([a, ad]) => { const c = l.filter(SUZ.find(([b]) => b === a)[2]).length; return c ? `<button type="button" class="metin-btn ic" style="font-weight:400;font-size:12px" data-suz="${a}">${c} ${ad}</button>` : ''; }).filter(Boolean);
+    $('#e-govde').innerHTML = `<div class="soluk" style="margin:0 0 6px;min-height:20px">${l.length} ürün, ${g.length} grup${eksik.length ? ' · ' + eksik.join(' · ') : ''}</div>
+      ${!l.length ? `<div class="kutu dolgu soluk">${kalemler.length ? 'Bulunamadı.' : 'Bu liste boş. "Ürün ekle" ile yazabilir ya da "Listeler"den başka bir listeyi kopyalayabilirsin.'}</div>` : `
+      <div class="kutu yalniz-genis"><table class="t"><thead><tr><th scope="col">Ürün</th><th scope="col">Tür</th><th scope="col">Marka</th><th scope="col">Ölçü</th><th scope="col">Yer</th><th scope="col">Tedarikçi</th><th scope="col" class="n">Miktar</th><th scope="col" class="n">Son fiyat</th><th scope="col">Durum</th></tr></thead><tbody>
+        ${g.map((x) => { const y = l.filter((z) => z.grup_id === x); return `<tr class="bant"><td colspan="9">${esc(grupAd.get(x) || 'Diğer')} <span class="soluk">${y.length}</span></td></tr>${y.map((z) => `<tr data-kalem="${z.id}"><th scope="row">${esc(z.urun)}${z.not ? `<div class="soluk">${esc(z.not)}</div>` : ''}</th><td>${esc(z.tur)}</td><td>${esc(z.marka)}</td><td>${esc(z.olcu)}</td><td>${esc(z.yer)}</td><td>${z.tedarikci ? esc(tedAd(z.tedarikci)) : ''}</td><td class="n">${z.adet == null ? '<span class="soluk">Yazılmadı</span>' : `${adetFmt(z.adet)} ${esc(z.birim)}`}</td><td class="n">${fiyatYaz(z)}</td><td>${rozetler(z)}</td></tr>`).join('')}`; }).join('')}</tbody></table></div>
+      <div class="alim-liste dar-liste">${g.map((x) => { const y = l.filter((z) => z.grup_id === x); return `<h3>${esc(grupAd.get(x) || 'Diğer')}<span>${y.length}</span></h3>${y.map((z) => `<div class="secim" data-kalem="${z.id}" role="button" tabindex="0"><span class="esnek"><b>${esc(z.urun)}</b>${alt(z) ? `<span class="soluk">${alt(z)}</span>` : ''}${z.not ? `<span class="soluk">${esc(z.not)}</span>` : ''}</span>${rozetler(z)}<span class="mik">${z.adet == null ? '–' : `${adetFmt(z.adet)} ${esc(z.birim)}`}</span></div>`).join('')}`; }).join('')}</div>`}`;
+    $$('[data-suz]').forEach((b) => (b.onclick = () => { S.grup = b.dataset.suz; $('#e-grup').value = S.grup; ciz(); }));
+    $$('[data-kalem]').forEach((el) => (el.onclick = () => {
+      const x = kalemler.find((y) => y.id === Number(el.dataset.kalem));
+      if (yetkili()) kalemDuzenle(x, fiyat.get(x.id), sayfa, yenile);
+      else if (sayfa.tur !== 'sablon') location.hash = `#/talep-ac?sayfa=${sayfa.id}&kalem=${x.id}`;
+    }));
   };
-  const bolum = (ad, l) => (l.length ? `<section class="bolum"><h2>${ad}</h2><div class="liste">${l.map(satir).join('')}</div></section>` : '');
-  const aktif = D.sayfalar.filter((s) => s.aktif), arsiv = D.sayfalar.filter((s) => !s.aktif);
-  icerik.innerHTML = bolum('Tekneler', aktif.filter((s) => s.tur === 'tekne')) + bolum('Ortak listeler', aktif.filter((s) => s.tur !== 'tekne'))
-    + (arsiv.length ? `<details class="grup" style="margin-top:24px"><summary><span>Arşiv: eski listeler</span><span class="soluk">${arsiv.length}</span></summary><div class="liste">${arsiv.map(satir).join('')}</div></details>` : '');
-  $('#yeni-liste').onclick = yeniListe;
+  ciz();
+  $('#e-sec').onchange = (e) => { S.ara = ''; location.hash = `#/envanter/${e.target.value}`; };
+  $('#e-grup').onchange = (e) => { S.grup = e.target.value; ciz(); };
+  $('#e-ara').oninput = (e) => { S.ara = e.target.value; ciz(); };
+  $$('[data-sekme]').forEach((b) => (b.onclick = () => { S.sekme = b.dataset.sekme; $$('[data-sekme]').forEach((x) => x.setAttribute('aria-pressed', x === b)); ciz(); }));
+  $('#e-ekle')?.addEventListener('click', () => kalemDuzenle(null, null, sayfa, yenile));
+  $('#e-liste')?.addEventListener('click', () => listePenceresi(sayfa, yenile));
+  $('#e-excel')?.addEventListener('click', () => listeIndir(`Envanter_${sayfa.ad}`, ['Kod', 'Liste türü', 'Ürün grubu', 'Ürün türü', 'Ürün', 'Marka', 'Ölçü', 'Bölüm / kullanım yeri', 'Miktar', 'Birim', 'Tedarikçi', 'Tedarikçi kodu', 'Birim fiyat', 'Para', 'Son alım €', 'Durum', 'Not'], uyan().map((x) => { const y = fiyat.get(x.id); return [x.kod, x.liste || 'Standart', grupAd.get(x.grup_id), x.tur, x.urun, x.marka, x.olcu, x.yer, x.adet == null ? null : Number(x.adet), x.birim, x.tedarikci ? tedAd(x.tedarikci) : '', x.tedarikci_kodu, y?.birim_fiyat ?? null, y?.birim_fiyat != null ? y.para_birimi : '', son.get(kalemAnahtar(x)) ?? null, durum(x), x.not]; })));
+}
+
+// Liste seçenekleri: yeni liste, ad, arşiv, silme
+function listePenceresi(sayfa, yenile) {
+  modal(`<h2>Malzeme listeleri</h2><div class="liste" style="margin-top:8px"><button type="button" class="kalem" data-is="yeni"><span class="esnek"><span class="ad">Yeni liste</span><span class="soluk" style="display:block">Var olan bir listeyi kopyalayarak</span></span></button>
+      <button type="button" class="kalem" data-is="duz"><span class="esnek"><span class="ad">${esc(sayfa.ad)}: adı, sırası, arşiv</span></span></button></div><div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Kapat</button></div>`, (m, kapat) => {
+    $('[data-is=yeni]', m).onclick = () => { kapat(); yeniListe(); };
+    $('[data-is=duz]', m).onclick = () => {
+      kapat();
+      const tekne = V.siparisler.find((x) => x.sayfa_id === sayfa.id);
+      formModal('Listeyi düzenle', [{ k: 'ad', l: 'Listenin adı', zorunlu: true }, { k: 'sira', l: 'Sıra', t: 'sayi', yan: true }, { k: 'aktif', l: 'Kullanımda', t: 'secim', s: [['1', 'Evet'], ['', 'Hayır, arşive koy']] }], { ...sayfa, aktif: sayfa.aktif ? '1' : '' }, async (y) => {
+        hataVarsa((await sb.from('sayfalar').update({ ad: y.ad, sira: y.sira || 0, aktif: !!y.aktif }).eq('id', sayfa.id)).error);
+        await sayfalarYukle(); V.kalemler = null; bildir('Kaydedildi'); yenile();
+      }, tekne ? null : async () => {
+        const { error } = await sb.from('sayfalar').delete().eq('id', sayfa.id);
+        if (error) { bildir('Silinemedi: bu listede usta talepleri var. Bunun yerine arşive koy.', true); throw new Error('bağlı'); }
+        await sayfalarYukle(); V.kalemler = null; S.liste = null; bildir('Liste silindi'); location.hash = '#/envanter';
+      }, { silSor: `"${sayfa.ad}" ve içindeki bütün ürünler silinsin mi? Bu, geri alınamaz.`, alt: tekne ? `<p class="soluk" style="margin:0">${esc(tekne.ad)} siparişinin listesi; sipariş durdukça silinmez.</p>` : '' });
+    };
+  });
 }
 
 export function yeniListe() {
@@ -41,197 +106,43 @@ export function yeniListe() {
       if (!ad) return bildir('Listenin adını yaz', true);
       const { data, error } = await sb.rpc('tekne_olustur', { p_ad: ad, p_kaynak: Number($('#yt-kaynak', m).value) });
       hataVarsa(error);
+      await notlariKopyala(Number($('#yt-kaynak', m).value), data);
       kapat();
       await sayfalarYukle();
       bildir('Liste oluşturuldu');
-      location.hash = `#/sayfa/${data}`;
+      V.kalemler = null;
+      location.hash = `#/envanter/${data}`;
     };
   });
 }
 
-// ------------------------------------------------------------------
-// Sayfa (tekne / Genel / Şablon)
-// ------------------------------------------------------------------
-export async function gorSayfa(id) {
-  id = Number(id);
-  const sayfa = D.sayfalar.find((s) => s.id === id) || (await sb.from('sayfalar').select('*').eq('id', id).single()).data;
-  if (!sayfa) { icerik.innerHTML = '<div class="bos">Sayfa bulunamadı.</div>'; return; }
-  const gecerli = bekci();
-  baslik(sayfa.ad, { alt: sayfa.aktif ? '' : 'Arşivdeki liste' });
-  const sorgular = [
-    sb.from('kalemler').select('*').eq('sayfa_id', id).order('sira').order('id'),
-    sb.from('kalem_son_talep').select('kalem_id,durum'),
-  ];
-  if (yetkili()) {
-    sorgular.push(sb.from('kalem_fiyatlari').select('kalem_id,birim_fiyat,fiyat,para_birimi'));
-    sorgular.push(sb.from('sayfa_notlari').select('*').eq('sayfa_id', id).order('sira'));
-    sorgular.push(sb.from('paketler').select('*').eq('sayfa_id', id).order('sira'));
-  }
-  const [[k, st, f, n, p]] = await Promise.all([Promise.all(sorgular), yonetici() ? yukle() : null]);
-  hataVarsa(k.error);
-  if (!gecerli()) return;
-  // Bu listenin teknesi için verilen siparişler ve bilinen son € fiyatlar
-  const tekne = yonetici() ? V.siparisler.find((x) => x.sayfa_id === id) : null;
-  const sonFiyat = yonetici() ? sonFiyatlar() : new Map(), alinan = new Map();
-  if (tekne) {
-    for (const a of V.alim) if (!a.taslak && a.tekne === tekne.id) for (const m of a.kalemler) if (m.sistem && alinan.get(m.sistem) !== 'geldi') alinan.set(m.sistem, m.hazir != null ? 'geldi' : 'verildi');
-    baslik(sayfa.ad, { alt: 'Malzeme listesi', eylem: `<a class="btn ikincil" href="#/tekne/${tekne.id}">Tekne sayfası</a><a class="btn" href="#/satinalma?tekne=${tekne.id}">Sipariş yaz</a>` });
-  }
-  const kalemler = k.data;
-  const sonDurum = new Map((st.data || []).map((x) => [x.kalem_id, x.durum]));
-  const fiyat = new Map((f?.data || []).map((x) => [x.kalem_id, x]));
-  const notlar = n?.data || [];
-  const paketler = p?.data || [];
-
-  let sekme = sessionStorage.getItem('sayfa-sekme') || 'liste';
-  if (!yetkili()) sekme = 'liste';
-  let arama = '';
-
-  const ciz = () => {
-    const sekmeHtml = yetkili() ? `<div class="sekmeler">
-      ${[['liste', 'Malzeme listesi'], ['notlar', `Notlar (${notlar.length})`], ['paketler', `Paketler (${paketler.length})`], ['ayar', 'Ayarlar']]
-        .map(([k2, a]) => `<button data-sekme="${k2}" class="${sekme === k2 ? 'secili' : ''}">${a}</button>`).join('')}</div>` : '';
-    let govde = '';
-    if (sekme === 'liste') govde = listeHtml();
-    else if (sekme === 'notlar') govde = notlarHtml();
-    else if (sekme === 'paketler') govde = paketHtml(paketler);
-    else govde = ayarHtml();
-    icerik.innerHTML = sekmeHtml + govde;
-    $$('[data-sekme]').forEach((b) => (b.onclick = () => { sekme = b.dataset.sekme; sessionStorage.setItem('sayfa-sekme', sekme); ciz(); }));
-    baglaListe();
-  };
-
-  const listeHtml = () => {
-    const q = trKucuk(arama);
-    const filtre = kalemler.filter((x) => !q || trKucuk(`${x.urun} ${x.aciklama} ${x.tedarikci} ${x.kod} ${x.tedarikci_kodu}`).includes(q));
-    const gruplar = D.gruplar.filter((g) => filtre.some((x) => x.grup_id === g.id));
-    let genelToplam = 0;
-    const html = gruplar.map((g) => {
-      const ks = filtre.filter((x) => x.grup_id === g.id);
-      const toplam = ks.reduce((t, x) => t + (Number(fiyat.get(x.id)?.fiyat) || 0), 0);
-      genelToplam += toplam;
-      return `<details class="grup" ${q || gruplar.length === 1 ? 'open' : ''}>
-        <summary><span>${esc(g.ad)} <span class="soluk">(${ks.length})</span></span>${yetkili() && toplam ? `<span class="fiyat">${para(toplam)}</span>` : ''}</summary>
-        <div class="liste">${ks.map((x) => `
-          <div class="kalem" data-kalem="${x.id}">
-            <div class="esnek">
-              <div class="ad">${esc(x.urun)}</div>
-              <div class="soluk">${esc([x.aciklama, x.tedarikci, x.tedarikci_kodu].filter(Boolean).join(' · '))}</div>
-              ${x.durum ? `<div class="soluk">Not: ${esc(x.durum)}</div>` : ''}
-            </div>
-            <div class="sag">
-              <div>${adetFmt(x.adet)} ${esc(x.birim)}</div>
-              ${yetkili() && fiyat.get(x.id)?.fiyat != null ? `<div class="fiyat soluk">${fiyat.get(x.id)?.birim_fiyat != null ? `${para(fiyat.get(x.id).birim_fiyat)} × ${adetFmt(x.adet)} = ` : ''}${para(fiyat.get(x.id)?.fiyat)}</div>`
-    : sonFiyat.has(kalemAnahtar(x)) ? `<div class="fiyat soluk">Son fiyat ${dv(sonFiyat.get(kalemAnahtar(x)))}</div>` : ''}
-              ${alinan.has(kalemAnahtar(x)) ? `<span class="rozet ${alinan.get(kalemAnahtar(x)) === 'geldi' ? 'tamam">Geldi' : 'bilgi">Verildi'}</span>` : sonDurum.get(x.id) ? rozet(sonDurum.get(x.id)) : ''}
-            </div>
-          </div>`).join('')}</div></details>`;
-    }).join('');
-    return `<input class="arama" id="arama" type="search" placeholder="Kalem ya da tedarikçi ara" aria-label="Kalem ya da tedarikçi ara" value="${esc(arama)}">
-      ${yetkili() ? `<p class="satir" style="margin:0 0 12px"><span class="esnek">${filtre.length} kalem</span>${genelToplam ? `<b class="n">${para(genelToplam)}</b>` : ''}</p>` : ''}
-      ${html || `<div class="bos">${q ? 'Bulunamadı.' : 'Bu listede kalem yok.'}</div>`}
-      ${yetkili() ? '<button class="btn ikincil tam" id="kalem-ekle">+ Kalem ekle</button>' : ''}`;
-  };
-
-  const notlarHtml = () => `<div class="kart"><table>
-      <tr><th>Kalem</th><th>Detay</th><th>Durum notu</th></tr>
-      ${notlar.map((x) => `<tr data-not="${x.id}"><td>${esc(x.kalem)}</td><td>${esc(x.detay)}</td><td>${esc(x.durum_notu)}</td></tr>`).join('')}
-    </table></div><button class="btn ikincil tam" id="not-ekle">+ Not ekle</button>`;
-
-  const ayarHtml = () => `<div class="kart">
-      <label>Listenin adı</label><input id="s-ad" value="${esc(sayfa.ad)}">
-      <label class="satir"><input type="checkbox" id="s-aktif" ${sayfa.aktif ? 'checked' : ''}> Kullanımda (işaretsizse arşive gider)</label>
-      <label>Sıra</label><input id="s-sira" type="number" value="${sayfa.sira}">
-      <div class="dugmeler"><button class="btn" id="s-kaydet">Kaydet</button>
-      ${sayfa.tur === 'tekne' && yonetici() ? '<button class="btn tehlike" id="s-sil">Listeyi sil</button>' : ''}</div></div>`;
-
-  const baglaListe = () => {
-    const a = $('#arama');
-    if (a) a.oninput = () => { arama = a.value; const pos = a.selectionStart; ciz(); const b = $('#arama'); b.focus(); b.setSelectionRange(pos, pos); };
-    $$('[data-kalem]').forEach((el) => (el.onclick = () => {
-      const x = kalemler.find((y) => y.id === Number(el.dataset.kalem));
-      if (yetkili()) kalemDuzenle(x, fiyat.get(x.id), sayfa, () => gorSayfa(id));
-      else if (sayfa.tur !== 'sablon') location.hash = `#/talep-ac?sayfa=${id}&kalem=${x.id}`;
-    }));
-    $('#kalem-ekle')?.addEventListener('click', () => kalemDuzenle(null, null, sayfa, () => gorSayfa(id)));
-    $('#not-ekle')?.addEventListener('click', () => notDuzenle(null, id, () => gorSayfa(id)));
-    $$('[data-not]').forEach((el) => (el.onclick = () => notDuzenle(notlar.find((x) => x.id === Number(el.dataset.not)), id, () => gorSayfa(id))));
-    paketBagla(paketler, id, () => gorSayfa(id));
-    $('#s-kaydet')?.addEventListener('click', async () => {
-      const { error } = await sb.from('sayfalar').update({
-        ad: $('#s-ad').value.trim() || sayfa.ad, aktif: $('#s-aktif').checked, sira: Number($('#s-sira').value) || 0,
-      }).eq('id', id);
-      hataVarsa(error);
-      await sayfalarYukle();
-      bildir('Kaydedildi');
-      gorSayfa(id);
-    });
-    $('#s-sil')?.addEventListener('click', async () => {
-      if (!confirm(`"${sayfa.ad}" ve tüm kalemleri silinsin mi? Bu geri alınamaz.`)) return;
-      const { error } = await sb.from('sayfalar').delete().eq('id', id);
-      if (error) return bildir('Silinemedi: bu listede usta talepleri var. Bunun yerine arşive gönder.', true);
-      await sayfalarYukle();
-      location.hash = '#/envanter';
-    });
-  };
-  ciz();
-}
-
+// ------------------------------------------------------------------ ürün
+// Aynı ürün (aynı kod) öteki teknelerin listesinde de varsa, yalnız değiştirilen alanlar istenirse onlara da yazılır
 function kalemDuzenle(x, f, sayfa, sonra) {
-  const yeni = !x;
-  x = x || { urun: '', aciklama: '', adet: 1, birim: 'AD', tedarikci: '', tedarikci_kodu: '', durum: '', grup_id: D.gruplar[0]?.id };
-  modal(`<h2>${yeni ? 'Yeni kalem' : esc(x.urun)}</h2>
-    <label>Ürün grubu</label><select id="k-grup">${D.gruplar.map((g) => `<option value="${g.id}" ${g.id === x.grup_id ? 'selected' : ''}>${esc(g.ad)}</option>`).join('')}</select>
-    <label>Ürün</label><input id="k-urun" value="${esc(x.urun)}">
-    <label>Açıklama</label><input id="k-acik" value="${esc(x.aciklama)}">
-    <div class="satir"><div class="esnek"><label>Adet</label><input id="k-adet" inputmode="decimal" value="${esc(sayiYaz(x.adet))}"></div>
-      <div class="esnek"><label>Birim</label><input id="k-birim" value="${esc(x.birim)}"></div></div>
-    <div class="satir"><div class="esnek"><label>Tedarikçi</label><input id="k-ted" value="${esc(x.tedarikci)}"></div>
-      <div class="esnek"><label>Tedarikçi kodu</label><input id="k-kod" value="${esc(x.tedarikci_kodu)}"></div></div>
-    <div class="satir"><div class="esnek"><label>Birim fiyat</label><input id="k-bfiyat" inputmode="decimal" value="${esc(sayiYaz(f?.birim_fiyat))}"></div>
-      <div class="esnek"><label>Toplam (adet × birim)</label><input id="k-toplam" disabled value="${para(f?.fiyat)}"></div></div>
-    <label>Not / durum</label><input id="k-durum" value="${esc(x.durum)}">
-    <div class="dugmeler">
-      <button class="btn" id="k-kaydet">Kaydet</button>
-      ${!yeni && sayfa.tur !== 'sablon' && !yonetici() ? '<button class="btn ikincil" id="k-talep">Talep aç</button>' : ''}
-      ${!yeni ? '<button class="btn tehlike" id="k-sil">Sil</button>' : ''}
-      <button class="btn ikincil" data-kapat>Vazgeç</button>
-    </div>`,
-  (m, kapat) => {
-    const toplamGoster = () => {
-      const a = sayiOku($('#k-adet', m).value); const b = sayiOku($('#k-bfiyat', m).value);
-      $('#k-toplam', m).value = b == null ? para(f?.fiyat) : para((a || 0) * b);
-    };
-    $('#k-adet', m).oninput = toplamGoster; $('#k-bfiyat', m).oninput = toplamGoster;
-    $('#k-kaydet', m).onclick = async () => {
-      const kayit = {
-        sayfa_id: sayfa.id, grup_id: Number($('#k-grup', m).value), urun: $('#k-urun', m).value.trim(),
-        aciklama: $('#k-acik', m).value.trim(), adet: sayiOku($('#k-adet', m).value), birim: $('#k-birim', m).value.trim(),
-        tedarikci: $('#k-ted', m).value.trim(), tedarikci_kodu: $('#k-kod', m).value.trim(), durum: $('#k-durum', m).value.trim(),
-      };
-      if (!kayit.urun) return bildir('Ürün adı gerekli', true);
-      let kid = x.id;
-      if (yeni) {
-        kayit.sira = 100000;
-        const r = await sb.from('kalemler').insert(kayit).select('id').single();
-        hataVarsa(r.error);
-        kid = r.data.id;
-      } else {
-        hataVarsa((await sb.from('kalemler').update(kayit).eq('id', kid)).error);
-      }
-      const bf = sayiOku($('#k-bfiyat', m).value);
-      if (bf != null || f) hataVarsa((await sb.from('kalem_fiyatlari').upsert({ kalem_id: kid, birim_fiyat: bf, fiyat: bf == null ? null : (kayit.adet || 0) * bf })).error);
-      kapat();
-      bildir('Kaydedildi');
-      sonra();
-    };
-    $('#k-talep', m)?.addEventListener('click', () => { kapat(); location.hash = `#/talep-ac?sayfa=${sayfa.id}&kalem=${x.id}`; });
-    $('#k-sil', m)?.addEventListener('click', async () => {
-      if (!confirm('Kalem silinsin mi?')) return;
-      hataVarsa((await sb.from('kalemler').delete().eq('id', x.id)).error);
-      kapat();
-      sonra();
-    });
+  const yeni = !x, eski = x || { urun: '', adet: 1, birim: 'adet', tedarikci: '', tedarikci_kodu: '', not: '', grup_id: S.grup[0] === 'g' ? Number(S.grup.slice(2)) : D.gruplar[0]?.id, tur: '', marka: '', olcu: '', yer: '', liste: '' };
+  const es = yeni || !x.kod ? [] : V.kalemler.filter((k) => k.kod === x.kod && k.id !== x.id && k.urun === x.urun), gecmis = yeni ? [] : fiyatGecmisi(kalemAnahtar(x)), ucuz = Math.min(...gecmis.map((g) => g.birimE));
+  const ALAN = ['urun', 'tur', 'marka', 'olcu', 'yer', 'liste', 'adet', 'birim', 'tedarikci', 'tedarikci_kodu', 'not', 'grup_id'];
+  const satir = (y) => ({ urun: y.urun, aciklama: kalemYaz(y), adet: y.adet, birim: y.birim, tedarikci: y.tedarikci, tedarikci_kodu: y.tedarikci_kodu, durum: y.not, grup_id: y.grup_id });
+  formModal(yeni ? 'Yeni ürün' : eski.urun, [
+    { k: 'urun', l: 'Ürün', zorunlu: true }, { k: 'grup_id', l: 'Ürün grubu', t: 'secim', sayi: true, s: D.gruplar.map((g) => [g.id, g.ad]), yan: true }, { k: 'tur', l: 'Ürün türü' },
+    { k: 'adet', l: 'Miktar', t: 'sayi', yan: true }, { k: 'birim', l: 'Birim' }, { k: 'marka', l: 'Marka', yan: true }, { k: 'olcu', l: 'Ölçü, model' },
+    { k: 'yer', l: 'Bölüm, kullanım yeri', yan: true }, { k: 'liste', l: 'Liste türü', t: 'secim', s: [['', 'Standart'], ['Yedek', 'Yedek'], ['Opsiyonel', 'Opsiyonel']] },
+    { k: 'tedarikci', l: 'Tedarikçi', t: 'ted', yan: true, bos: 'Yazılmadı' }, { k: 'tedarikci_kodu', l: 'Tedarikçi kodu' },
+    { k: 'fiyat', l: 'Liste fiyatı (birim)', t: 'sayi', yan: true }, { k: 'para', l: 'Para birimi', t: 'secim', s: [['EUR', '€'], ['TL', 'TL'], ['USD', '$']] },
+    { k: 'not', l: 'Not', t: 'uzun' }, ...(es.length ? [{ k: 'hepsi', l: `Aynı ürün ${es.length} listede daha var; değiştirdiğim bilgi onlara da yazılsın`, t: 'onay' }] : []),
+  ], { ...eski, fiyat: f?.birim_fiyat ?? null, para: f?.para_birimi || 'EUR' }, async (y) => {
+    const v = { ...eski, ...y, tedarikci: y.tedarikci ? tedAd(y.tedarikci) : '' }, kayit = satir(v);
+    let kid = x?.id;
+    if (yeni) { const r = await sb.from('kalemler').insert({ ...kayit, sayfa_id: sayfa.id, sira: 100000 }).select('id').single(); hataVarsa(r.error); kid = r.data.id; }
+    else hataVarsa((await sb.from('kalemler').update(kayit).eq('id', kid)).error);
+    if (y.fiyat !== (f?.birim_fiyat ?? null) || (f && y.para !== f.para_birimi)) hataVarsa((await sb.from('kalem_fiyatlari').upsert({ kalem_id: kid, birim_fiyat: y.fiyat, fiyat: y.fiyat == null ? null : (y.adet || 0) * y.fiyat, para_birimi: y.para })).error);
+    if (y.hepsi) {
+      const degisen = Object.fromEntries(ALAN.filter((k) => String(v[k] ?? '') !== String(eski[k] ?? '')).map((k) => [k, v[k]]));
+      if (Object.keys(degisen).length) (await Promise.all(es.map((e) => sb.from('kalemler').update(satir({ ...e, ...degisen })).eq('id', e.id)))).forEach((r) => hataVarsa(r.error));
+    }
+    bildir(y.hepsi ? `${es.length + 1} listede değişti` : 'Kaydedildi'); sonra();
+  }, yeni ? null : async () => { hataVarsa((await sb.from('kalemler').delete().eq('id', x.id)).error); bildir('Silindi'); sonra(); }, {
+    alt: `<p class="soluk" style="margin:0">${esc([sayfa.ad, x?.kod].filter(Boolean).join(', '))}</p>${gecmis.length ? `<div class="kutu" style="margin-top:8px"><table class="t"><thead><tr><th scope="col">Alındığı yer</th><th scope="col">Tarih</th><th scope="col" class="n">Birim fiyat</th></tr></thead><tbody>${gecmis.map((g) => `<tr><th scope="row">${esc(g.ted)}</th><td>${gunAy(g.tarih)}${g.a.tekne ? `<div class="soluk">${esc(sipAd(g.a.tekne))}</div>` : ''}</td><td class="n">${dv(g.birim, g.doviz)}${g.birimE === ucuz && gecmis.length > 1 ? ' <span class="rozet tamam">en ucuz</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}`,
   });
 }
 
@@ -255,7 +166,7 @@ function notDuzenle(x, sayfaId, sonra) {
   });
 }
 
-// Paketler (sayfa ve satınalma ekranında ortak)
+// Paketler (arşiv listelerinde ve satın alma rolünde ortak)
 export function paketHtml(paketler) {
   const temel = paketler.filter((p) => !p.opsiyonel);
   const ops = paketler.filter((p) => p.opsiyonel);

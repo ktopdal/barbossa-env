@@ -1,14 +1,23 @@
 // Barbossa ERP - oturum, menü ve yönlendirme (derleme gerektirmez)
 import { GIRIS_ALANI } from './config.js';
-import { sb, D, $, $$, icerik, esc, ROL_ADI, yetkili, yonetici, bildir, baslik, modal, sayfalarYukle, gezinti, sifreTamamla } from './ortak.js';
+import { sb, D, $, $$, icerik, esc, ikon, ROL_ADI, yetkili, yonetici, bildir, baslik, modal, sayfalarYukle, gezinti, sifreTamamla } from './ortak.js';
+import { V, kalemleriYukle } from './veri.js';
 import { gorPanel } from './panel.js';
-import { gorTekneler, gorTekne, gorUretim } from './tekne.js';
-import { gorSiparisYaz, gorSiparisler, gorSiparis } from './satinalma.js';
-import { gorEnvanter, gorSayfa } from './malzeme.js';
+import { gorSiparisler, gorTekne, gorUretim, yeniTekne } from './tekne.js';
+import { gorMusteriler, gorMusteri, musteriFormu } from './musteri.js';
+import { gorSatinalma } from './satinalma.js';
+import { gorFis } from './fis.js';
+import { gorTedarikciler, gorTedarikci } from './tedarikci.js';
+import { gorEnvanter } from './malzeme.js';
+import { gorKabukKalip, gorTekneMaliyet } from './maliyet.js';
 import { gorFinans } from './nakit.js';
+import { gorGecmis } from './gecmis.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
 import { gorKurulum, pushSessizYenile } from './kurulum.js';
+import { paraGirisi, odeme } from './formlar.js';
+import { aramaAc } from './arama.js';
+import { yedekIndir } from './yedek.js';
 
 // ------------------------------------------------------------------
 // Oturum
@@ -66,81 +75,145 @@ async function cikis(mesaj) {
 }
 
 // ------------------------------------------------------------------
-// Menü: bilgisayarda solda, telefonda altta
+// Menü: bilgisayarda hep solda, telefonda soldan açılır; altta dört ana bölüm ve hızlı ekleme
 // ------------------------------------------------------------------
+const acikAlim = () => V.alim.filter((a) => !a.bitti && !a.taslak).length;
 const MENU = [
-  ['Ana panel', '#/', /^#?\/?$/],
-  ['Tekneler', '#/tekneler', /^#\/tekne/],
-  ['Üretim', '#/uretim', /^#\/uretim/],
-  ['Satınalma', '#/satinalma', /^#\/satinalma/],
-  ['Envanter', '#/envanter', /^#\/(envanter|sayfa)/],
-  ['Finans', '#/nakit', /^#\/nakit/],
-  ['Ayarlar', '#/ayarlar', /^#\/(ayarlar|yonetim|kurulum|talep)/],
+  ['YÖNETİM', [
+    ['Ana panel', '#/', /^#?\/?$/, 'panel'],
+    ['Siparişler', '#/siparisler', /^#\/(siparisler|tekne\/)/, 'tekne', () => V.siparisler.length],
+    ['Müşteriler', '#/musteriler', /^#\/musteri/, 'musteri'],
+    ['Finans', '#/nakit', /^#\/nakit/, 'finans'],
+  ]],
+  ['ÜRETİM VE TEDARİK', [
+    ['Üretim takibi', '#/uretim', /^#\/uretim/, 'uretim'],
+    ['Satın alma', '#/satinalma', /^#\/satinalma/, 'satinalma', acikAlim, true],
+    ['Tedarikçiler', '#/tedarikciler', /^#\/tedarikci/, 'tedarikci', () => V.ted.size],
+    ['Envanter', '#/envanter', /^#\/(envanter|sayfa)/, 'envanter'],
+    ['Kabuk ve kalıp maliyeti', '#/maliyet/kabuk', /^#\/maliyet\/(kabuk|kalip)/, 'kabuk'],
+    ['Tekne bazlı maliyet', '#/maliyet/tekne', /^#\/maliyet\/tekne/, 'maliyet'],
+  ]],
+  ['SİSTEM', [
+    ['Değişiklik geçmişi', '#/gecmis', /^#\/gecmis/, 'gecmis'],
+    ['Ayarlar ve yedek', '#/ayarlar', /^#\/(ayarlar|yonetim|kurulum|talep)/, 'ayar'],
+  ]],
 ];
-const MENU_DIGER = [
-  ['Ana sayfa', '#/', /^#?\/?$/],
-  ['Talep aç', '#/talep-ac', /^#\/talep-ac/],
-  ['Talepler', '#/talepler', /^#\/talep(ler|\/)/],
-];
-// Telefonda alt sekmeler: [menüdeki adı, kısa adı]
-const ALT = [['Ana panel', 'Panel'], ['Tekneler', 'Tekneler'], ['Satınalma', 'Sipariş'], ['Finans', 'Para']];
-
-const menuListe = () => (yonetici() ? MENU : [...MENU_DIGER, ...(yetkili() ? [['Sipariş listesi', '#/satinalma', /^#\/satinalma/], ['Envanter', '#/envanter', /^#\/(envanter|sayfa)/]] : []), ['Kurulum', '#/kurulum', /^#\/kurulum/]]);
+// Usta ve satın alma hesapları (kullanılırsa) yalnız kendi ekranlarını görür
+const menuDiger = () => [['', [
+  ['Ana sayfa', '#/', /^#?\/?$/, 'panel'], ['Talep aç', '#/talep-ac', /^#\/talep-ac/, 'arti'], ['Talepler', '#/talepler', /^#\/talep(ler|\/)/, 'dosya'],
+  ...(yetkili() ? [['Satın alma listesi', '#/satinalma', /^#\/satinalma/, 'satinalma'], ['Envanter', '#/envanter', /^#\/(envanter|sayfa)/, 'envanter']] : []),
+  ['Kurulum', '#/kurulum', /^#\/kurulum/, 'ayar']]]];
+const menu = () => (yonetici() ? MENU : menuDiger());
+export const MENU_DUZ = MENU.flatMap(([, l]) => l);
+// Telefonda alt çubuk: [menüdeki adı, kısa adı]
+const ALT = [['Ana panel', 'Panel'], ['Siparişler', 'Siparişler'], ['Satın alma', 'Satın alma'], ['Finans', 'Finans']];
 
 function menuKur() {
-  const acik = !!D.ben;
+  const acik = !!D.ben, yon = yonetici();
   document.body.classList.toggle('girisli', acik);
-  $('#yan').hidden = !acik;
-  $('#alt').hidden = !acik;
+  $('#yan').hidden = !acik; $('#alt').hidden = !acik;
+  ['#menu-ac', '#cikis'].forEach((x) => ($(x).hidden = !acik));
+  ['#ara-ac', '#yedek-al'].forEach((x) => ($(x).hidden = !yon));
+  menuKapat();
   if (!acik) { $('#yan').innerHTML = ''; $('#alt').innerHTML = ''; return; }
-  const l = menuListe();
-  $('#yan').innerHTML = `<a class="logo" href="#/" aria-label="Barbossa, ana panel"><img src="icons/logo-beyaz.webp" alt="Barbossa Marine &amp; Yacht" width="63" height="112"></a>
-    ${l.map(([ad, h]) => `<a class="md" href="${h}">${ad}</a>`).join('')}
-    <div class="bosluk"></div><div class="kim">${esc(D.ben.ad_soyad || D.ben.kullanici_adi)}${yonetici() ? '' : ' · ' + ROL_ADI[D.ben.rol]}</div>
-    <button type="button" data-cikis>Çıkış yap</button>`;
-  const alt = yonetici() ? ALT.map(([a, k]) => [k, MENU.find((m) => m[0] === a)[1]]) : l.slice(0, 3).map(([a, h]) => [a, h]);
-  $('#alt').innerHTML = alt.map(([ad, h]) => `<a href="${h}">${ad}</a>`).join('') + '<button type="button" id="alt-diger">Diğer</button>';
-  $('#alt-diger').onclick = () => {
-    const kalan = l.filter(([, h]) => !alt.some((a) => a[1] === h));
-    modal(`<h2>Diğer</h2><div class="liste" style="margin-top:12px">${kalan.map(([ad, h]) => `<a class="kalem" href="${h}" data-kapat style="color:inherit;text-decoration:none"><span class="esnek ad">${ad}</span></a>`).join('')}</div>
-      <div class="dugmeler"><button class="btn ikincil" data-kapat>Kapat</button><button class="btn ikincil" data-cikis data-kapat>Çıkış yap</button></div>`, (m) => {
-      $('[data-cikis]', m).addEventListener('click', () => cikis());
-    });
-  };
-  $$('#yan [data-cikis]').forEach((b) => (b.onclick = () => cikis()));
-  menuIsaretle();
+  $('#yan').innerHTML = `<a class="logo" href="#/" aria-label="Barbossa, ana panel"><img src="icons/logo-yatay.webp" alt="Barbossa Marine &amp; Yacht" width="87" height="70"></a><div class="ustad">BARBOSSA ERP</div>
+    ${menu().map(([bolum, l]) => `${bolum ? `<div class="bolum-ad">${bolum}</div>` : '<div class="bolum-ad"></div>'}${l.map(([ad, h, , ik], i) => `<a class="md" href="${h}" data-md="${bolum}${i}">${ikon(ik)}<span>${ad}</span></a>`).join('')}`).join('')}
+    <div class="bosluk"></div><div class="kim">${esc(D.ben.ad_soyad || D.ben.kullanici_adi)}${yon ? '' : ' · ' + ROL_ADI[D.ben.rol]}</div>`;
+  const duz = menu().flatMap(([, l]) => l);
+  const alt = yon ? ALT.map(([a, k]) => { const m = duz.find((x) => x[0] === a); return [k, m[1], m[3]]; }) : duz.slice(0, 4).map((m) => [m[0], m[1], m[3]]);
+  const dugme = ([ad, h, ik]) => `<a href="${h}">${ikon(ik, 22)}<span>${ad}</span></a>`;
+  $('#alt').innerHTML = yon ? `${alt.slice(0, 2).map(dugme).join('')}<button type="button" class="hizli" id="hizli" aria-label="Hızlı ekle"><i>${ikon('arti', 24)}</i></button>${alt.slice(2).map(dugme).join('')}` : alt.map(dugme).join('');
+  $('#hizli')?.addEventListener('click', hizliEkle);
+  menuIsaretle(); menuSay();
 }
 function menuIsaretle() {
-  const h = (location.hash || '#/').split('?')[0];
-  const m = menuListe().find((x) => x[2].test(h));
+  const h = (location.hash || '#/').split('?')[0], m = menu().flatMap(([, l]) => l).find((x) => x[2].test(h));
   $$('#yan a.md, #alt a').forEach((a) => (m && a.getAttribute('href') === m[1] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  const d = $('#alt-diger');
-  if (d) d.toggleAttribute('aria-current', !!m && !$$('#alt a').some((a) => a.getAttribute('href') === m[1]));
+}
+// Menüdeki sayılar: sipariş, açık satın alma, tedarikçi
+export function menuSay() {
+  if (!yonetici() || !V.h) return;
+  if (!V.kalemler) { kalemleriYukle().then(menuSay).catch(() => {}); return; } // tedarikçi adları listelerden de gelir
+  MENU.forEach(([bolum, l]) => l.forEach(([, , , , say, vurgu], i) => {
+    const a = $(`[data-md="${bolum}${i}"]`);
+    if (!say || !a) return;
+    const n = say();
+    $('.say', a)?.remove();
+    if (n) a.insertAdjacentHTML('beforeend', `<span class="say ${vurgu ? 'vurgu' : ''}">${n}</span>`);
+  }));
+}
+function menuKapat() { $('#yan').classList.remove('acik'); $('#perde').hidden = true; $('#menu-ac').setAttribute('aria-expanded', 'false'); }
+$('#menu-ac').innerHTML = ikon('menu', 24);
+$('#geri').innerHTML = ikon('geri', 22);
+$('#ara-ac').innerHTML = `${ikon('ara', 18)}<span>Programda ara</span><kbd>/</kbd>`;
+$('#yedek-al').innerHTML = `${ikon('indir', 19)}<span>Yedek indir</span>`;
+$('#cikis').innerHTML = `${ikon('cikis', 19)}<span>Çıkış</span>`;
+$('#menu-ac').onclick = () => { $('#yan').classList.add('acik'); $('#perde').hidden = false; $('#menu-ac').setAttribute('aria-expanded', 'true'); };
+$('#perde').onclick = menuKapat;
+$('#yan').addEventListener('click', (e) => { if (e.target.closest('a')) menuKapat(); });
+$('#ara-ac').onclick = () => aramaAc(MENU_DUZ);
+$('#cikis').onclick = () => { if (confirm('Programdan çıkılsın mı?')) cikis(); };
+$('#yedek-al').onclick = async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true; bildir('Yedek hazırlanıyor…');
+  try { if (await yedekIndir()) bildir('Yedek indi: bütün kayıtlar tek Excel dosyasında'); } finally { b.disabled = false; }
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') menuKapat();
+  if (!yonetici() || $('.modal-arka')) return;
+  if ((e.key === '/' && !e.target.closest('input, textarea, select')) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); aramaAc(MENU_DUZ); }
+});
+
+// Alt çubuktaki +: en çok girilen kayıtlar tek dokunuşta
+function hizliEkle() {
+  const l = [['para', 'finans', 'Para girişi', 'Müşteriden ya da başka yerden gelen'], ['odeme', 'finans', 'Ödeme', 'Kasadan çıkan'], ['#/satinalma', 'satinalma', 'Satın alma talebi', 'Tekneye ya da genele alınacaklar'],
+    ...(V.alim.some((a) => !a.taslak && a.gelen < a.kalemler.length) ? [['#/satinalma/talepler', 'envanter', 'Mal geldi', 'Bekleyen taleplerden birini seç']] : []),
+    ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma']];
+  modal(`<h2>Hızlı ekle</h2><div class="liste" style="margin-top:10px">${l.map(([k, ik, ad, not]) => `<button type="button" class="kalem" data-h="${k}"><span style="color:var(--ana)">${ikon(ik, 22)}</span><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></button>`).join('')}</div>
+    <div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => $$('[data-h]', m).forEach((b) => (b.onclick = async () => {
+    const k = b.dataset.h;
+    kapat();
+    if (k[0] === '#') { location.hash = k; return; }
+    if (!V.h) await (await import('./veri.js')).yukle();
+    ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
+  })));
 }
 
 // ------------------------------------------------------------------
 // Yönlendirme
 // ------------------------------------------------------------------
 const Y = { yetki: yonetici };
+const git = (h) => (...p) => { location.replace(typeof h === 'function' ? h(...p) : h); };
 const ROTALAR = [
   [/^#\/giris$/, gorGiris, { acik: true }],
   [/^#?\/?$/, () => (yonetici() ? gorPanel() : gorUstaAna())],
-  [/^#\/tekneler$/, gorTekneler, Y],
+  [/^#\/siparisler$/, gorSiparisler, Y],
   [/^#\/tekne\/(\d+)$/, gorTekne, Y],
+  [/^#\/musteriler$/, gorMusteriler, Y],
+  [/^#\/musteri\/([\w%:.-]+)$/, gorMusteri, Y],
+  [/^#\/nakit(?:\/(ozet|hafta|hareket|plan))?(?:\/(\d+))?$/, gorFinans, Y],
   [/^#\/uretim$/, gorUretim, Y],
-  [/^#\/satinalma(?:\?(.*))?$/, (q) => (yonetici() ? gorSiparisYaz(q) : gorTalepSatinalma()), { yetki: yetkili }],
-  [/^#\/satinalma\/siparisler$/, gorSiparisler, { ...Y, dar: true }],
-  [/^#\/satinalma\/(S\d{6}-\d+)$/, gorSiparis, { ...Y, dar: true }],
+  [/^#\/satinalma(?:\?(.*))?$/, (q) => (yonetici() ? gorSatinalma('yeni', q) : gorTalepSatinalma()), { yetki: yetkili }],
+  [/^#\/satinalma\/(talepler|odenecek|hortum)$/, gorSatinalma, Y],
+  [/^#\/satinalma\/(S\d{6}-\d+)$/, gorFis, Y],
   [/^#\/satinalma\/(siparis|maliyet|paketler)$/, gorTalepSatinalma, { yetki: yetkili, dar: true }],
-  [/^#\/envanter$/, gorEnvanter, { yetki: yetkili, dar: true }],
-  [/^#\/sayfa\/(\d+)$/, gorSayfa, { dar: true }],
-  [/^#\/nakit(?:\/(\w+))?(?:\/(\d+))?$/, gorFinans, Y],
+  [/^#\/tedarikciler$/, gorTedarikciler, Y],
+  [/^#\/tedarikci\/([^/]+)$/, gorTedarikci, Y],
+  [/^#\/envanter(?:\/(\d+))?(?:\?(.*))?$/, gorEnvanter, { yetki: yetkili }],
+  [/^#\/sayfa\/(\d+)$/, gorEnvanter],
+  [/^#\/maliyet\/(kabuk|kalip)(?:\/(\d+))?$/, gorKabukKalip, Y],
+  [/^#\/maliyet\/tekne(?:\/(\d+))?$/, gorTekneMaliyet, Y],
+  [/^#\/gecmis$/, gorGecmis, { ...Y, dar: true }],
   [/^#\/ayarlar$/, gorAyarlar, { ...Y, dar: true }],
   [/^#\/yonetim(?:\/(\w+))?$/, gorYonetim, { ...Y, dar: true }],
   [/^#\/talep-ac(?:\?(.*))?$/, gorTalepAc, { dar: true }],
   [/^#\/talepler(?:\?(.*))?$/, gorTalepler, { dar: true }],
   [/^#\/talep\/(\d+)$/, gorTalep, { dar: true }],
   [/^#\/kurulum$/, gorKurulum, { acik: true, dar: true }],
+  // eski adresler (yer imi, bildirim)
+  [/^#\/tekneler$/, git('#/siparisler')], [/^#\/satinalma\/siparisler$/, git('#/satinalma/talepler')], [/^#\/nakit\/kalip$/, git('#/maliyet/kalip')],
+  [/^#\/nakit\/kabuk(?:\/(\d+))?$/, git((n) => `#/maliyet/kabuk${n ? '/' + n : ''}`)], [/^#\/nakit\/maliyet(?:\/(\d+))?$/, git((n) => `#/maliyet/tekne${n ? '/' + n : ''}`)],
+  [/^#\/nakit\/siparis(?:\/(\d+))?$/, git((n) => (n ? `#/tekne/${n}` : '#/siparisler'))], [/^#\/nakit\/ayar$/, git('#/ayarlar')],
 ];
 
 async function rota() {
@@ -155,13 +228,13 @@ async function rota() {
     $$('.modal-arka').forEach((x) => x.remove());
     const giriste = re.source.includes('giris');
     document.body.classList.toggle('giriste', giriste);
-    $('meta[name=theme-color]').content = giriste ? '#0E2A3C' : '#F3F6F8'; // telefonun üst çubuğu
+    $('#cubuk').hidden = giriste;
+    $('meta[name=theme-color]').content = giriste ? '#12263A' : '#FFFFFF'; // telefonun üst çubuğu
     icerik.className = ops.dar ? 'dar' : '';
-    document.body.classList.toggle('dar', !!ops.dar);
-    menuIsaretle();
+    menuKapat(); menuIsaretle();
     window.scrollTo(0, 0);
     const bekle = setTimeout(() => { if (no === gezinti.no) icerik.innerHTML = '<div class="bos">Yükleniyor…</div>'; }, 300);
-    try { await fn(...m.slice(1)); clearTimeout(bekle); } catch (e) {
+    try { await fn(...m.slice(1)); clearTimeout(bekle); menuSay(); } catch (e) {
       clearTimeout(bekle);
       console.error(e);
       if (no === gezinti.no) icerik.innerHTML = `<div class="bos">Sayfa açılamadı: ${esc(e.message)}<div class="ara"></div><button class="btn" id="yeniden">Tekrar dene</button></div>`;
@@ -175,6 +248,7 @@ window.addEventListener('hashchange', rota);
 $('#geri').onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/'));
 
 function baglantiYok() {
+  $('#cubuk').hidden = false;
   baslik('Bağlantı yok', false);
   icerik.innerHTML = '<div class="kart"><p>İnternete ulaşılamadı. Oturumun açık kalıyor, kayıtların güvende.</p><button class="btn" id="yeniden">Tekrar dene</button></div>';
   $('#yeniden').onclick = () => location.reload();
@@ -191,7 +265,7 @@ async function gorGiris() {
   sessionStorage.removeItem('cikis-mesaji');
   icerik.innerHTML = `
     <div class="giris">
-      <img class="giris-logo" src="icons/logo-beyaz.webp" alt="Barbossa Marine &amp; Yacht" width="96" height="170">
+      <img class="giris-logo" src="icons/logo-beyaz.webp" alt="Barbossa Marine &amp; Yacht" width="85" height="150">
       <form class="kart" id="giris-form">
       ${mesaj ? `<p class="ipucu" style="margin-top:0">${esc(mesaj)}</p>` : ''}
       <label for="g-ad" style="margin-top:0">Kullanıcı adı</label>
@@ -237,6 +311,8 @@ async function gorGiris() {
 // ------------------------------------------------------------------
 // Başlat
 // ------------------------------------------------------------------
+// iPhone, küçük yazılı kutuya dokununca sayfayı büyütmesin
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) $('meta[name=viewport]').content += ', maximum-scale=1';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
 sb.auth.onAuthStateChange((olay) => { if (olay === 'SIGNED_OUT' && D.ben) cikis(); });
 (async () => {

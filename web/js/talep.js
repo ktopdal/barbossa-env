@@ -1,4 +1,4 @@
-// Barbossa ERP - usta talepleri (usta ve satınalma rolleri için)
+// Barbossa ERP - usta talepleri (usta ve satın alma rolleri için)
 import { sb, D, $, $$, icerik, DURUMLAR, esc, para, adetFmt, tarih, rozet, yetkili, yonetici, trKucuk, sayiOku, bildir, hataVarsa, baslik, sayfalarYukle, hepsiniGetir } from './ortak.js';
 import { paketHtml, paketBagla, yeniListe } from './malzeme.js';
 
@@ -75,7 +75,7 @@ export async function gorTalepAc(qs) {
           <label>Yeni kalem adı</label><input id="ta-yeni" value="${esc(t.yeniAd)}" placeholder="Sadece adını yazın">
           <label>Ürün grubu</label><select id="ta-grup">${benimGruplar.map((g) => `<option value="${g.id}" ${g.id === t.grup ? 'selected' : ''}>${esc(g.ad)}</option>`).join('')}</select>
           <div class="ara"></div><button class="btn tam" id="ta-yeni-btn">Yeni kalemle devam et</button>
-          <p class="soluk">Yeni kalem satınalma onaylayınca listeye eklenir.</p></div>
+          <p class="soluk">Yeni kalem, satın alma onaylayınca listeye eklenir.</p></div>
         <button class="btn ikincil tam" id="ta-geri">Geri</button>`;
       const liste = () => {
         const q = trKucuk($('#ta-ara').value);
@@ -176,7 +176,7 @@ export async function gorTalepler(qs) {
     if (sayfa) q = q.eq('sayfa_id', Number(sayfa));
     const { data, error } = await q;
     hataVarsa(error);
-    const sekmeler = [['acik', 'Açık'], ['talep', 'Talep'], ['siparis', 'Sipariş'], ['alindi', 'Alındı'], ['takildi', 'Takıldı'], ['gerek_yok', 'Gerek yok'],
+    const sekmeler = [['acik', 'Açık'], ['talep', 'Talep'], ['siparis', 'Satın alınıyor'], ['alindi', 'Alındı'], ['takildi', 'Takıldı'], ['gerek_yok', 'Gerek yok'],
       ['benim', 'Benim'], ...(yetkili() ? [['yeni', 'Yeni kalem']] : []), ['hepsi', 'Hepsi']];
     icerik.innerHTML = `<div class="sekmeler">${sekmeler.map(([k, a]) => `<button data-d="${k}" class="${durum === k ? 'secili' : ''}">${a}</button>`).join('')}</div>
       <select id="tl-sayfa" style="margin-bottom:10px"><option value="">Tüm sayfalar</option>
@@ -224,7 +224,7 @@ export async function gorTalep(id) {
   const ben = D.ben;
   const butonlar = [];
   if (yetkili()) {
-    if (x.durum === 'talep') butonlar.push(['siparis', 'Sipariş verildi', '']);
+    if (x.durum === 'talep') butonlar.push(['siparis', 'Satın alınıyor', '']);
     if (x.durum === 'siparis') butonlar.push(['alindi', 'Alındı', 'yesil']);
     if (x.durum === 'alindi') butonlar.push(['takildi', 'Takıldı', 'yesil']);
     if (!['gerek_yok', 'takildi'].includes(x.durum)) butonlar.push(['gerek_yok', 'Gerek yok', 'ikincil']);
@@ -250,7 +250,7 @@ export async function gorTalep(id) {
     </div>
     ${butonlar.length ? `<div class="kart"><label>Açıklama (isteğe bağlı)</label><input id="tt-aciklama">
       <div class="dugmeler">${butonlar.map(([d, a, c]) => `<button class="btn ${c}" data-durum="${d}">${a}</button>`).join('')}</div></div>` : ''}
-    ${yetkili() ? `<div class="kart"><h3>Satınalma bilgisi</h3>
+    ${yetkili() ? `<div class="kart"><h3>Satın alma bilgisi</h3>
       <div class="satir"><div class="esnek"><label>Tedarikçi</label><input id="tt-ted" value="${esc(x.tedarikci || x.tedarikci_ad || '')}"></div>
       <div class="esnek"><label>Birim fiyat</label><input id="tt-fiyat" inputmode="decimal" value="${f.data?.birim_fiyat != null ? esc(String(f.data.birim_fiyat).replace('.', ',')) : ''}"></div></div>
       <p class="soluk">Toplam = ${adetFmt(x.adet)} × birim fiyat${f.data?.oneri ? ' (birim fiyat listeden önerildi, kaydedince talebe yazılır)' : ''}</p>
@@ -289,11 +289,11 @@ async function satinalmaBilgiKaydet(x, sessiz = false) {
 }
 
 // ------------------------------------------------------------------
-// Satınalma rolü: usta taleplerinden sipariş listesi
+// Satın alma rolü: usta taleplerinden alınacaklar listesi
 // ------------------------------------------------------------------
 export async function gorTalepSatinalma(sekme = 'siparis') {
-  baslik('Satınalma');
-  const sekmeler = [['siparis', 'Sipariş listesi'], ['maliyet', 'Maliyetler'], ['paketler', 'Paketler']];
+  baslik('Satın alma');
+  const sekmeler = [['siparis', 'Alınacaklar'], ['maliyet', 'Maliyetler'], ['paketler', 'Paketler']];
   const ust = `<div class="sekmeler">${sekmeler.map(([k, a]) => `<button data-sek="${k}" class="${sekme === k ? 'secili' : ''}">${a}</button>`).join('')}</div>`;
   const bagla = () => $$('[data-sek]').forEach((b) => (b.onclick = () => (location.hash = `#/satinalma/${b.dataset.sek}`)));
 
@@ -307,26 +307,26 @@ export async function gorTalepSatinalma(sekme = 'siparis') {
       gruplar.get(k).push(t);
     }
     const sirali = [...gruplar.entries()].sort((a, b) => a[0].localeCompare(b[0], 'tr'));
-    icerik.innerHTML = ust + (sirali.length ? '' : '<div class="bos">Sipariş bekleyen talep yok.</div>') + sirali.map(([ted, ts], i) => `
+    icerik.innerHTML = ust + (sirali.length ? '' : '<div class="bos">Alınacak talep yok.</div>') + sirali.map(([ted, ts], i) => `
       <div class="kart"><div class="satir"><h3 class="esnek">${esc(ted)}</h3><span class="soluk">${ts.length} kalem</span></div>
         <table>${ts.map((t) => `<tr><td><a href="#/talep/${t.id}">${esc(t.urun)}</a>${t.kalem_aciklama ? `<div class="soluk">${esc(t.kalem_aciklama)}</div>` : ''}
           <div class="soluk">${esc(t.sayfa_ad)}${t.tedarikci_kodu ? ' · Kod: ' + esc(t.tedarikci_kodu) : ''}</div></td>
           <td class="sayi">${adetFmt(t.adet)} ${esc(t.birim)}</td></tr>`).join('')}</table>
         <div class="dugmeler"><button class="btn yesil" data-wa="${i}">WhatsApp ile paylaş</button>
         <button class="btn ikincil" data-kopya="${i}">Kopyala</button>
-        <button class="btn ikincil" data-hepsi="${i}">Hepsi sipariş verildi</button></div></div>`).join('');
+        <button class="btn ikincil" data-hepsi="${i}">Hepsi satın alınıyor</button></div></div>`).join('');
     const metin = (i) => {
       const [ted, ts] = sirali[i];
-      return `*Barbossa sipariş listesi*\nTedarikçi: ${ted}\nTarih: ${new Date().toLocaleDateString('tr-TR')}\n\n` +
+      return `*Barbossa satın alma listesi*\nTedarikçi: ${ted}\nTarih: ${new Date().toLocaleDateString('tr-TR')}\n\n` +
         ts.map((t, j) => `${j + 1}. ${t.urun}${t.kalem_aciklama ? ' (' + t.kalem_aciklama + ')' : ''}${t.tedarikci_kodu ? ' [' + t.tedarikci_kodu + ']' : ''} - ${adetFmt(t.adet)} ${t.birim}${t.sayfa_tur === 'tekne' ? ' · ' + t.sayfa_ad : ''}`).join('\n');
     };
     $$('[data-wa]').forEach((b) => (b.onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(metin(Number(b.dataset.wa))), '_blank')));
     $$('[data-kopya]').forEach((b) => (b.onclick = async () => { await navigator.clipboard.writeText(metin(Number(b.dataset.kopya))); bildir('Kopyalandı'); }));
     $$('[data-hepsi]').forEach((b) => (b.onclick = async () => {
       const [ted, ts] = sirali[Number(b.dataset.hepsi)];
-      if (!confirm(`${ted}: ${ts.length} talep "Sipariş verildi" yapılsın mı?`)) return;
+      if (!confirm(`${ted}: ${ts.length} talep "Satın alınıyor" yapılsın mı?`)) return;
       for (const t of ts) hataVarsa((await sb.rpc('talep_durum_degistir', { p_talep: t.id, p_durum: 'siparis', p_aciklama: '' })).error);
-      bildir('Sipariş verildi olarak işaretlendi');
+      bildir('Satın alınıyor olarak işaretlendi');
       gorTalepSatinalma('siparis');
     }));
   } else if (sekme === 'maliyet') {
@@ -359,7 +359,7 @@ export async function gorTalepSatinalma(sekme = 'siparis') {
       govde = `<div class="kart"><table><tr><th>Sayfa</th><th class="sayi">Liste</th><th class="sayi">Talep fiyatları</th></tr>
         ${ozet.map((o) => `<tr><td>${esc(o.s.ad)}</td><td class="sayi">${para(o.liste)}</td><td class="sayi">${para(o.talep)}</td></tr>`).join('')}
         <tr class="toplam"><td>Toplam</td><td class="sayi">${para(ozet.reduce((a, o) => a + o.liste, 0))}</td><td class="sayi">${para(ozet.reduce((a, o) => a + o.talep, 0))}</td></tr></table>
-        <p class="soluk">"Liste": sayfadaki kalemlerin fiyat toplamı. "Talep fiyatları": satınalmanın taleplere girdiği fiyatlar (Gerek yok hariç).</p></div>`;
+        <p class="soluk">"Liste": sayfadaki kalemlerin fiyat toplamı. "Talep fiyatları": satın almanın taleplere girdiği fiyatlar (Gerek yok hariç).</p></div>`;
     } else {
       const sid = Number(sec);
       const satir = D.gruplar.map((g) => ({ g, v: tablo.get(`${sid}|${g.id}`) })).filter((x) => x.v && (x.v.liste || x.v.talep));

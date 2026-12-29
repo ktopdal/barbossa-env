@@ -1,14 +1,17 @@
 // Barbossa ERP - ortak yardımcılar: bağlantı, biçimler, bildirim, pencere, sayfa başlığı
 import { SUPABASE_URL, SUPABASE_ANON_KEY, PARA_BIRIMI } from './config.js';
+import { izliFetch } from './gunluk.js';
+import { ikon } from './ikon.js';
+export { ikon };
 
-// no: sayfa değişince artar; geç gelen bir sayfa yeni sayfanın üstüne yazmasın diye denetlenir. yazma: veritabanına kaç kez yazıldı
-export const gezinti = { no: 0, yazma: 0 };
+// no: sayfa değişince artar; geç gelen bir sayfa yeni sayfanın üstüne yazmasın diye denetlenir. yazma: veritabanına kaç kez yazıldı (kalemYazma: malzeme listelerine)
+export const gezinti = { no: 0, yazma: 0, kalemYazma: 0 };
 
 // Kütüphane kendi sitemizden yüklenir (js/vendor/supabase.js)
 export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'barbossa-env-oturum' },
-  // Her yazma işaretlenir; ekranlar bundan sonra veriyi yeniden okur (veri.js, yukle)
-  global: { fetch: (adres, s) => { if (s?.method && !['GET', 'HEAD'].includes(s.method.toUpperCase())) gezinti.yazma++; return fetch(adres, s); } },
+  // Her yazma işaretlenir; ekranlar bundan sonra veriyi yeniden okur (veri.js, yukle). Yazılanlar değişiklik günlüğüne de girer.
+  global: { fetch: (adres, s) => { if (s?.method && !['GET', 'HEAD'].includes(s.method.toUpperCase())) { gezinti.yazma++; if (/\/(kalemler|sayfalar|rpc)\b/.test(adres)) gezinti.kalemYazma++; } return izliFetch(adres, s); } },
 });
 
 export const D = { ben: null, gruplar: [], sayfalar: [], kanal: null };
@@ -19,12 +22,12 @@ export const icerik = $('#icerik');
 
 export const DURUMLAR = {
   talep: 'Talep',
-  siparis: 'Sipariş verildi',
+  siparis: 'Satın alınıyor',
   alindi: 'Alındı',
   takildi: 'Takıldı',
   gerek_yok: 'Gerek yok',
 };
-export const ROL_ADI = { yonetici: 'Yönetici', satinalma: 'Satınalma', usta: 'Usta' };
+export const ROL_ADI = { yonetici: 'Yönetici', satinalma: 'Satın alma', usta: 'Usta' };
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sayiFmt = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -35,6 +38,26 @@ export const rozet = (d) => `<span class="rozet d-${d}">${esc(DURUMLAR[d] || d)}
 export const yetkili = () => D.ben && ['yonetici', 'satinalma'].includes(D.ben.rol);
 export const yonetici = () => D.ben?.rol === 'yonetici';
 export const trKucuk = (s) => String(s ?? '').toLocaleLowerCase('tr-TR');
+// Arama ve ad karşılaştırma için: "ÖRNEK MARİN " ile "Örnek Marin" aynıdır
+const HARF = { ı: 'i', ş: 's', ç: 'c', ğ: 'g', ü: 'u', ö: 'o', â: 'a', î: 'i', û: 'u' };
+export const sade = (s) => trKucuk(s).replace(/[ışçğüöâîû]/g, (c) => HARF[c]).replace(/[^a-z0-9]+/g, ' ').trim();
+const uzaklik = (a, b) => {
+  let on = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const bu = [i];
+    for (let j = 1; j <= b.length; j++) bu[j] = Math.min(on[j] + 1, bu[j - 1] + 1, on[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    on = bu;
+  }
+  return on[b.length];
+};
+// "Örnek Marin" ile "Ornek Marn" gibi büyük olasılıkla aynı yer olan adlar
+export const benzer = (a, b) => {
+  const x = sade(a).replace(/ /g, ''), y = sade(b).replace(/ /g, '');
+  if (!x || !y) return false;
+  if (x === y || (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x)))) return true;
+  const n = Math.max(x.length, y.length);
+  return n >= 4 && uzaklik(x, y) <= (n >= 8 ? 2 : 1);
+};
 // AHMET -> Ahmet
 export const trBaslik = (s) => trKucuk(s).replace(/(^|[\s-])(\S)/g, (_, a, b) => a + b.toLocaleUpperCase('tr-TR'));
 // Türkçe ekler: Ayşe'nin, Ocak'ta, 7 parçanın 2'si
@@ -86,14 +109,15 @@ export function baslik(m, secenek = true) {
   if (alt != null || !ayni) $('#altbaslik').innerHTML = alt ?? '';
   $('#eylem').innerHTML = eylem;
   $('#geri').hidden = !geri;
+  document.body.classList.toggle('altta', geri); // telefonda alt sayfalarda başlığa yer açılsın
   document.title = `${m} · Barbossa ERP`;
 }
 
-export function modal(html, hazir) {
+export function modal(html, hazir, sinif = '') {
   const onceki = document.activeElement;
   const arka = document.createElement('div');
-  arka.className = 'modal-arka';
-  arka.innerHTML = `<div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+  arka.className = `modal-arka ${/^(genis|dar)$/.test(sinif) ? '' : sinif}`;
+  arka.innerHTML = `<div class="modal ${sinif === 'genis' ? 'genis' : ''}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   const tus = (e) => { if (e.key === 'Escape' && arka === document.body.querySelector('.modal-arka:last-of-type')) kapat(); };
   const kapat = () => { arka.remove(); document.removeEventListener('keydown', tus); if (onceki?.isConnected) onceki.focus?.({ preventScroll: true }); };
   // Yalnız dışarıda başlayıp dışarıda biten tıklama kapatır (yazı seçerken yanlışlıkla kapanmasın)
@@ -129,3 +153,7 @@ export async function hepsiniGetir(tablo, alanlar = '*', sira = 'id') {
     if (r.data.length < 1000) return { data: tum, error: null };
   }
 }
+// Sık kullanılmayan "Excel" düğmesi: bilgisayarda yazılı, telefonda yalnız simge
+export const excelDugme = (id) => `<button type="button" class="btn ikincil simge" id="${id}" aria-label="Excel olarak indir">${ikon('dosya', 16)}<span>Excel</span></button>`;
+// Açıklama satırı yalnız geniş ekranda görünür; telefonda yer kaplamasın
+export const genisYazi = (m) => `<span class="yalniz-genis">${m}</span>`;

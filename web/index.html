@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Barbossa ERP</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#F3F6F8">
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,20 +13,24 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/yazi.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <nav id="yan" aria-label="Bölümler" hidden></nav>
+  <nav id="yan" aria-label="Menü" hidden></nav>
+  <div id="perde" hidden></div>
   <div id="govde">
-    <header id="ust" hidden>
-      <button id="geri" type="button" aria-label="Geri" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <div id="ust-ad"><h1 id="baslik"></h1><div id="altbaslik"></div></div>
-      <div id="eylem"></div>
-    </header>
+    <div id="cubuk" hidden>
+      <button id="menu-ac" type="button" class="cb" aria-label="Menüyü aç"></button>
+      <button id="geri" type="button" class="cb" aria-label="Geri" hidden></button>
+      <h1 id="baslik"></h1>
+      <button id="ara-ac" type="button" aria-label="Programda ara"></button>
+      <button id="yedek-al" type="button" class="cb yazili" aria-label="Yedek indir"></button>
+      <button id="cikis" type="button" class="cb yazili" aria-label="Çıkış"></button>
+    </div>
+    <header id="ust" hidden><div id="altbaslik"></div><div id="eylem"></div></header>
     <main id="icerik"><div class="bos">Yükleniyor…</div></main>
   </div>
-  <nav id="alt" aria-label="Bölümler" hidden></nav>
+  <nav id="alt" aria-label="Hızlı gezinme" hidden></nav>
   <div id="bildirim" role="status" hidden></div>
   <script src="js/vendor/supabase.js"></script>
   <script type="module" src="js/app.js"></script>

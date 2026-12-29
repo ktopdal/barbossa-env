@@ -1,33 +1,40 @@
-// Barbossa ERP - ayarlar, kullanıcılar ve ürün grupları
-import { sb, D, $, $$, icerik, ROL_ADI, esc, bildir, hataVarsa, baslik, bekci, modal, sifreTamamla } from './ortak.js';
-import { V, yukle, ayar, ayarYaz, gunAy } from './veri.js';
-import { yedekIndir } from './yedek.js';
+// Barbossa ERP - ayarlar, yedek, kullanıcılar ve ürün grupları
+import { sb, D, $, $$, icerik, ROL_ADI, esc, ikon, bildir, hataVarsa, baslik, bekci, modal, sifreTamamla, sayiOku, sayiYaz } from './ortak.js';
+import { yukle, ayar, ayarYaz, gunAy, bugun, gunEkle } from './veri.js';
+import { yedekIndir, yedekYukle } from './yedek.js';
 import { formModal } from './formlar.js';
 
 // ------------------------------------------------------------------
-// Ayarlar
+// Ayarlar ve yedek
 // ------------------------------------------------------------------
 export async function gorAyarlar() {
   const gecerli = bekci();
-  baslik('Ayarlar', false);
-  if (!V.h) await yukle();
+  baslik('Ayarlar ve yedek', { geri: false });
+  await yukle();
   if (!gecerli()) return;
-  const yedek = ayar('son_yedek');
-  const git = (h, ad, not) => `<a class="kalem" href="${h}" style="color:inherit;text-decoration:none"><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></a>`;
+  const yedek = ayar('son_yedek'), eski = !yedek || yedek.slice(0, 10) < gunEkle(bugun(), -7);
+  const git = (h, ad, not) => `<a class="kalem" href="${h}"><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span>${ikon('ileri', 16)}</a>`;
+  const alan = ([k, l, t, not]) => `<div><label for="ay-${k}">${esc(l)}</label><input id="ay-${k}" data-ayar="${k}" ${t === 'tarih' ? 'type="date"' : t === 'sayi' ? 'inputmode="decimal"' : ''} value="${esc(t === 'sayi' ? sayiYaz(ayar(k)) : ayar(k) ?? '')}">${not ? `<div class="soluk">${esc(not)}</div>` : ''}</div>`;
   icerik.innerHTML = `
-    <section class="kart"><h2>Yedek</h2><p style="margin:0 0 4px">Bütün kayıtlar tek Excel dosyasına iner: tekneler, para, plan, siparişler, malzeme listeleri.</p>
-      <div class="soluk" id="yedek-son">${yedek ? `Son yedek ${gunAy(yedek.slice(0, 10), true)}, ${yedek.slice(11)}` : 'Henüz yedek alınmadı.'}</div>
-      <div class="dugmeler"><button type="button" class="btn" id="yedek">Yedek indir</button></div></section>
-    <section class="kart"><h2>Satınalmacı</h2><div class="ikili-alan"><div><label for="tel" style="margin-top:8px">WhatsApp numarası</label><input id="tel" type="tel" inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(ayar('satinalmaci_tel') || '')}"></div>
-        <div><label for="eposta" style="margin-top:8px">E-posta adresi</label><input id="eposta" type="email" inputmode="email" autocapitalize="none" autocorrect="off" value="${esc(ayar('satinalmaci_eposta') || '')}"></div></div>
-      <div class="soluk" style="margin-top:6px">Yazılırsa sipariş mesajı doğrudan bu kişiye açılır. Boşsa kime göndereceğini sen seçersin.</div>
+    <section class="kart"><h2>Yedek</h2><p style="margin:0 0 3px">Bütün kayıtlar tek Excel dosyasına iner; aynı dosyayla program o günkü hâline döner.</p>
+      <div class="${eski ? 'gec' : 'soluk'}">${yedek ? `Son yedek ${gunAy(yedek.slice(0, 10), true)}, ${yedek.slice(11)}` : 'Henüz yedek alınmadı.'}</div>
+      <div class="dugmeler"><button type="button" class="btn" id="yedek">${ikon('indir', 17)}Yedek indir</button><button type="button" class="btn ikincil" id="yukle-ac">${ikon('yukle', 17)}Yedek yükle</button><input type="file" id="yukle" accept=".xlsx" hidden></div></section>
+    <section class="kart"><h2>Satın almacı</h2><div class="ikili-alan"><div><label for="tel" style="margin-top:4px">WhatsApp numarası</label><input id="tel" type="tel" inputmode="tel" placeholder="05xx xxx xx xx" value="${esc(ayar('satinalmaci_tel') || '')}"></div>
+        <div><label for="eposta" style="margin-top:4px">E-posta adresi</label><input id="eposta" type="email" inputmode="email" autocapitalize="none" autocorrect="off" value="${esc(ayar('satinalmaci_eposta') || '')}"></div></div>
+      <div class="soluk" style="margin-top:5px">Yazılırsa talep mesajı doğrudan bu kişiye açılır. Boşsa kime göndereceğini sen seçersin.</div>
       <div class="dugmeler"><button type="button" class="btn ikincil" id="tel-kaydet">Kaydet</button></div></section>
-    <div class="liste"><button type="button" class="kalem" id="sifrem" style="width:100%;border:0;background:none;text-align:left"><span class="esnek"><span class="ad">Şifremi değiştir</span><span class="soluk" style="display:block">Bütün cihazlarda yeni şifren geçerli olur</span></span></button>${git('#/kurulum', 'Telefona kurulum', 'Ana ekrana ekleme ve bildirimler')}${git('#/nakit/ayar', 'Para hesabı', 'Kasa başlangıcı, plan kuru, plan süresi')}
-      ${git('#/yonetim', 'Kullanıcılar ve ürün grupları', 'Hesap açma, şifre, yetki')}${git('#/talepler', 'Usta talepleri', 'Ustalara hesap açılırsa istekleri burada toplanır')}</div>`;
+    <section class="kart"><h2>Para hesabı</h2><div class="iki" style="gap:4px 24px"><div>${[['kasa_kesim', 'Kasanın sayıldığı gün', 'tarih', 'Bu günden önceki hareketler kasaya sayılmaz.'], ['acilis_try', 'O gün eldeki TL', 'sayi'], ['acilis_eur', 'O gün eldeki €', 'sayi'], ['acilis_usd', 'O gün eldeki $', 'sayi']].map(alan).join('')}</div>
+      <div>${[['plan_sonu', 'Plan hangi güne kadar', 'tarih'], ['kur_eur', 'Plan için sabit euro kuru', 'sayi', 'Boş kalırsa Merkez Bankası satış kuru kendiliğinden gelir.'], ['kur_usd', 'Plan için sabit dolar kuru', 'sayi'], ['sky_gecikme_gun', 'Sky 11 tahsilatı kaç gün gecikirse diye hesaplansın', 'sayi']].map(alan).join('')}</div></div>
+      <div class="dugmeler"><button type="button" class="btn ikincil" id="ayar-kaydet">Kaydet</button></div>
+      ${ayar('notlar') ? `<details class="ek"><summary>Excel'den gelen notlar</summary><div class="soluk" style="white-space:pre-line;font-size:13px">${esc(ayar('notlar'))}</div></details>` : ''}</section>
+    <div class="liste"><button type="button" class="kalem" id="sifrem"><span class="esnek"><span class="ad">Şifremi değiştir</span><span class="soluk" style="display:block">Bütün cihazlarda yeni şifren geçerli olur</span></span>${ikon('ileri', 16)}</button>${git('#/kurulum', 'Telefona kurulum', 'Ana ekrana ekleme ve bildirimler')}
+      ${git('#/yonetim', 'Kullanıcılar ve ürün grupları', 'Hesap açma, şifre, yetki, grup adları')}${git('#/talepler', 'Usta talepleri', 'Ustalara hesap açılırsa istekleri burada toplanır')}</div>`;
   $('#yedek').onclick = async (e) => {
-    e.target.disabled = true; e.target.textContent = 'Hazırlanıyor…';
-    try { const ad = await yedekIndir(); if (ad) bildir('Yedek hazır'); } finally { gorAyarlar(); }
+    e.currentTarget.disabled = true; bildir('Yedek hazırlanıyor…');
+    try { const ad = await yedekIndir(); if (ad) bildir('Yedek indi: bütün kayıtlar tek Excel dosyasında'); } finally { gorAyarlar(); }
   };
+  $('#yukle-ac').onclick = () => $('#yukle').click();
+  $('#yukle').onchange = (e) => { const d = e.target.files[0]; e.target.value = ''; if (d) yedekYukle(d, gorAyarlar); };
   $('#sifrem').onclick = () => formModal('Şifremi değiştir', [{ k: 'sifre', l: 'Yeni şifre', zorunlu: true, ipucu: 'İstediğin uzunlukta olabilir; uzun olan daha güvenlidir. Bu cihazda oturumun açık kalır.' }], {}, async (y) => {
     await adminCagir({ islem: 'sifre', id: D.ben.id, sifre: sifreTamamla(y.sifre) });
     bildir('Şifren değişti');
@@ -37,6 +44,14 @@ export async function gorAyarlar() {
     if (t && t.replace(/\D/g, '').length < 10) return bildir('Numara eksik görünüyor', true);
     if (p && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)) return bildir('E-posta adresi eksik görünüyor', true);
     await ayarYaz('satinalmaci_tel', t); await ayarYaz('satinalmaci_eposta', p); bildir('Kaydedildi');
+  };
+  $('#ayar-kaydet').onclick = async () => {
+    for (const el of $$('[data-ayar]')) {
+      let v = el.value.trim();
+      if (el.inputMode === 'decimal' && v) { const n = sayiOku(v); if (n == null) return bildir('Sayı olarak yaz: ' + v, true); v = String(n); }
+      if ((v || null) !== (ayar(el.dataset.ayar) || null)) await ayarYaz(el.dataset.ayar, v);
+    }
+    bildir('Kaydedildi'); gorAyarlar();
   };
 }
 
