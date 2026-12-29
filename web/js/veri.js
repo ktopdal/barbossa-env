@@ -561,6 +561,7 @@ export function hesapla() {
 
 // ------------------------------------------------------------------ tekne özeti
 export const bittiMi = (m) => Number(m.hazir) >= 1;
+export const EK_IS = 'Ek işler'; // üretim satırı: her teknede olmayan iş (ilave döküm, kalıp); aşama sayılmaz
 export function tekneOzeti(s) {
   const yeni = V.h.sipTahsil.get(s.id) || 0;
   const n = (x) => (x == null || x === '' ? null : Number(x));
@@ -572,7 +573,7 @@ export function tekneOzeti(s) {
   const gelenler = V.h.har.filter((h) => h.siparis_id === s.id && h.yon === 'giris');
   const geciken = topla(acikTaksit.filter((p) => p.vade && p.vade < V.h.today), (p) => p._kalan);
   const uretim = V.maliyet.filter((m) => m.kapsam === 'uretim' && m.siparis_id === s.id);
-  const parcalar = uretim.filter((m) => Number(m.hedef) >= 1), asamalar = uretim.filter((m) => !(Number(m.hedef) >= 1));
+  const parcalar = uretim.filter((m) => Number(m.hedef) >= 1), ekIsler = uretim.filter((m) => !(Number(m.hedef) >= 1) && m.bolum === EK_IS), asamalar = uretim.filter((m) => !(Number(m.hedef) >= 1) && m.bolum !== EK_IS);
   const sayilan = parcalar.length ? parcalar : asamalar;
   const biten = sayilan.filter(bittiMi).length, ad = parcalar.length ? 'parça' : 'aşama';
   const girildi = sayilan.some((m) => m.hazir != null);
@@ -581,7 +582,7 @@ export function tekneOzeti(s) {
       : `${sayilan.length} ${ad}nın ${ekSi(biten)} ${parcalar.length ? 'hazır' : 'bitti'}`;
   // Sözleşme = önceden alınan + kesimdeki alacak olmalı
   const fark = bedel != null && once != null && alacak != null ? yuv2(bedel - once - alacak) : 0;
-  return { s, bedel, tahsil, kalan, yeni, taksitler, acikTaksit, gelenler, geciken, siradaki: acikTaksit.find((p) => p.vade) || acikTaksit[0], parcalar, asamalar, uretim,
+  return { s, bedel, tahsil, kalan, yeni, taksitler, acikTaksit, gelenler, geciken, siradaki: acikTaksit.find((p) => p.vade) || acikTaksit[0], parcalar, asamalar, ekIsler, uretim,
     girildi, biten, sayi: sayilan.length, oran: sayilan.length ? biten / sayilan.length : 0, durum, fark, alimlar: V.alim.filter((a) => a.tekne === s.id) };
 }
 // Dolan gövde: biten parçaların payı kadar boyanır
