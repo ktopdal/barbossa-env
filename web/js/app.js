@@ -17,6 +17,7 @@ import { gorHatirlatma, hatirlatmaFormu, gunlukHatirlatma, aktifSayi, kuyrukYaz 
 import { gorOzet } from './ozet.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
+import { gorKanal, kanalAdi } from './kanal.js';
 import { gorKurulum, pushSessizYenile } from './kurulum.js';
 import { paraGirisi, odeme } from './formlar.js';
 import { aramaAc } from './arama.js';
@@ -103,13 +104,16 @@ const MENU = [
     ['Ayarlar ve yedek', '#/ayarlar', /^#\/(ayarlar|yonetim|kurulum|talep)/, 'ayar'],
   ]],
 ];
+// Menünün en altındaki "Diğer APP": basınca küçük menüsü açılır. Yeni bir ekran buraya bir satır olarak eklenir: [ad, adres, desen, simge, güncel adı]
+const DIGER = [['Kanal Oran APP', '#/app/kanal', /^#\/app\/kanal/, 'oran', kanalAdi]];
 // Usta ve satın alma hesapları (kullanılırsa) yalnız kendi ekranlarını görür
 const menuDiger = () => [['', [
   ['Ana sayfa', '#/', /^#?\/?$/, 'panel'], ['Talep aç', '#/talep-ac', /^#\/talep-ac/, 'arti'], ['Talepler', '#/talepler', /^#\/talep(ler|\/)/, 'dosya'],
   ...(yetkili() ? [['Satın alma listesi', '#/satinalma', /^#\/satinalma/, 'satinalma'], ['Envanter', '#/envanter', /^#\/(envanter|sayfa)/, 'envanter']] : []),
   ['Kurulum', '#/kurulum', /^#\/kurulum/, 'ayar']]]];
 const menu = () => (yonetici() ? MENU : menuDiger());
-export const MENU_DUZ = MENU.flatMap(([, l]) => l);
+const duzMenu = () => [...menu().flatMap(([, l]) => l), ...(yonetici() ? DIGER : [])];
+const aramaMenusu = () => [...MENU.flatMap(([, l]) => l), ...DIGER.map(([ad, h, d, ik, guncel]) => [V.h ? guncel() : ad, h, d, ik])];
 // Telefonda alt çubuk: [menüdeki adı, kısa adı]
 const ALT = [['Ana panel', 'Panel'], ['Siparişler', 'Siparişler'], ['Satın alma', 'Satın alma'], ['Finans', 'Finans']];
 
@@ -123,16 +127,29 @@ function menuKur() {
   if (!acik) { $('#yan').innerHTML = ''; $('#alt').innerHTML = ''; return; }
   $('#yan').innerHTML = `<a class="logo" href="#/" aria-label="Barbossa, ana panel"><img src="icons/logo-yatay.webp" alt="Barbossa Marine &amp; Yacht" width="87" height="70"></a><div class="ustad">BARBOSSA ERP</div>
     ${menu().map(([bolum, l]) => `${bolum ? `<div class="bolum-ad">${bolum}</div>` : '<div class="bolum-ad"></div>'}${l.map(([ad, h, , ik], i) => `<a class="md" href="${h}" data-md="${bolum}${i}">${ikon(ik)}<span>${ad}</span></a>`).join('')}`).join('')}
+    ${yon ? `<div class="bolum-ad"></div><button type="button" class="md" id="diger-ac" aria-expanded="false" aria-controls="diger-liste">${ikon('app')}<span>Diğer APP</span>${ikon('asagi', 15)}</button>
+    <div class="alt-menu" id="diger-liste" hidden>${DIGER.map(([ad, h, , ik]) => `<a class="md" href="${h}">${ikon(ik, 18)}<span>${ad}</span></a>`).join('')}</div>` : ''}
     <div class="bosluk"></div><div class="kim">${esc(D.ben.ad_soyad || D.ben.kullanici_adi)}${yon ? '' : ' · ' + ROL_ADI[D.ben.rol]}</div>`;
   const duz = menu().flatMap(([, l]) => l);
   const alt = yon ? ALT.map(([a, k]) => { const m = duz.find((x) => x[0] === a); return [k, m[1], m[3]]; }) : duz.slice(0, 4).map((m) => [m[0], m[1], m[3]]);
   const dugme = ([ad, h, ik]) => `<a href="${h}">${ikon(ik, 22)}<span>${ad}</span></a>`;
   $('#alt').innerHTML = yon ? `${alt.slice(0, 2).map(dugme).join('')}<button type="button" class="hizli" id="hizli" aria-label="Hızlı ekle"><i>${ikon('arti', 24)}</i></button>${alt.slice(2).map(dugme).join('')}` : alt.map(dugme).join('');
   $('#hizli')?.addEventListener('click', hizliEkle);
+  $('#diger-ac')?.addEventListener('click', () => digerAc($('#diger-liste').hidden));
   menuIsaretle(); menuSay();
 }
+function digerAc(ac) {
+  const l = $('#diger-liste');
+  if (!l) return;
+  l.hidden = !ac; $('#diger-ac').setAttribute('aria-expanded', ac);
+  if (ac) l.scrollIntoView({ block: 'nearest' });
+}
+// Adı değiştirilen ekran menüde de yeni adıyla görünür
+const digerAdlari = () => $$('#diger-liste a').forEach((a, i) => { $('span', a).textContent = DIGER[i][4](); });
+window.addEventListener('app-adi', digerAdlari);
 function menuIsaretle() {
-  const h = (location.hash || '#/').split('?')[0], m = menu().flatMap(([, l]) => l).find((x) => x[2].test(h));
+  const h = (location.hash || '#/').split('?')[0], m = duzMenu().find((x) => x[2].test(h));
+  if (DIGER.includes(m)) digerAc(true);
   $$('#yan a.md, #alt a').forEach((a) => (m && a.getAttribute('href') === m[1] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
 }
 // Menüdeki sayılar: sipariş, açık satın alma, tedarikçi
@@ -146,6 +163,7 @@ export function menuSay() {
     $('.say', a)?.remove();
     if (n) a.insertAdjacentHTML('beforeend', `<span class="say ${vurgu ? 'vurgu' : ''}">${n}</span>`);
   }));
+  digerAdlari();
   // Zil: zamanı gelmiş hatırlatma sayısı; kurulu programda simgenin üstünde de görünür
   const n = aktifSayi();
   $('#zil').innerHTML = `${ikon('zil', 20)}${n ? `<i>${n > 99 ? '99+' : n}</i>` : ''}`;
@@ -164,7 +182,7 @@ $('#cikis').innerHTML = `${ikon('cikis', 19)}<span>Çıkış</span>`;
 $('#menu-ac').onclick = () => { $('#yan').classList.add('acik'); $('#perde').hidden = false; $('#menu-ac').setAttribute('aria-expanded', 'true'); };
 $('#perde').onclick = menuKapat;
 $('#yan').addEventListener('click', (e) => { if (e.target.closest('a')) menuKapat(); });
-$('#ara-ac').onclick = () => aramaAc(MENU_DUZ);
+$('#ara-ac').onclick = () => aramaAc(aramaMenusu());
 $('#cikis').onclick = () => { if (confirm('Programdan çıkılsın mı?')) cikis(); };
 $('#yedek-al').onclick = async (e) => {
   const b = e.currentTarget;
@@ -174,7 +192,7 @@ $('#yedek-al').onclick = async (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') menuKapat();
   if (!yonetici() || $('.modal-arka')) return;
-  if ((e.key === '/' && !e.target.closest('input, textarea, select')) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); aramaAc(MENU_DUZ); }
+  if ((e.key === '/' && !e.target.closest('input, textarea, select')) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); aramaAc(aramaMenusu()); }
 });
 
 // Alt çubuktaki +: en çok girilen kayıtlar tek dokunuşta
@@ -220,6 +238,7 @@ const ROTALAR = [
   [/^#\/maliyet\/(kabuk|kalip)(?:\/(\d+))?$/, gorKabukKalip, Y],
   [/^#\/maliyet\/tekne(?:\/(\d+))?$/, gorTekneMaliyet, Y],
   [/^#\/gecmis$/, gorGecmis, { ...Y, dar: true }],
+  [/^#\/app\/kanal$/, gorKanal, Y],
   [/^#\/ayarlar$/, gorAyarlar, { ...Y, dar: true }],
   [/^#\/yonetim(?:\/(\w+))?$/, gorYonetim, { ...Y, dar: true }],
   [/^#\/talep-ac(?:\?(.*))?$/, gorTalepAc, { dar: true }],

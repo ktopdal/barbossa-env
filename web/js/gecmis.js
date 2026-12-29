@@ -57,6 +57,7 @@ function anlat(k) {
     if (/^musteri:/.test(a)) return { ne: `Müşteri ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/musteriler' };
     if (/^personel:/.test(a)) return { ne: `Personel kartı ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/personel' };
     if (/^duzenli:/.test(a)) return { ne: `Düzenli ödeme ${ne}`, ad: v.ad || '', bolum: 'para', git: '#/nakit/duzenli' };
+    if (a === 'app:kanal') return { ne: 'Satış kanalı oranları değişti', ad: '', bolum: 'ayar', git: '#/app/kanal', duz: true };
     if (/^bilgi:/.test(a)) { const r = json((x.s || x.o || {}).deger); return { ne: sil ? 'Müşteri özeti kaydı silindi' : r.yol === 'elle' ? 'Müşteriye elden bilgi verildi' : ekle ? 'Müşteri özeti gönderildi' : 'Müşteri özeti yeniden gönderildi', ad: [r.ad, r.no && `${r.no}. bilgilendirme`].filter(Boolean).join(', '), yer: sipAd(Number(a.split(':')[1])), bolum: 'kisi', git: `#/ozet/${a.split(':')[1]}`, duz: true }; }
     return { ne: 'Ayar değişti', ad: { bilgi_gun: 'müşteri özetinin aralığı', bildirim_sabah: 'sabah bildiriminin saati', bildirim_ogle: 'gün ortası bildiriminin saati', hatirlat_gun: 'hatırlatmanın kaç gün önce başlayacağı', kabuk_notlari: 'kabuk notları', motor_notlari: 'motor notları', kur_eur: 'euro plan kuru', kur_usd: 'dolar plan kuru', satinalmaci_tel: 'satın almacının telefonu', satinalmaci_eposta: 'satın almacının e-postası', kasa_kesim: 'kasanın sayıldığı gün', kart_gun: 'kart ekstresinin günü', plan_sonu: 'plan sonu' }[a] || a.replace(/_/g, ' '), bolum: 'ayar', git: '#/ayarlar' };
   }

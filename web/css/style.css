@@ -35,6 +35,11 @@ p { margin: 0 0 8px; }
 #yan a.md:hover, #yan button:hover { background: #1A3348; color: #fff; }
 #yan a.md[aria-current] { background: var(--menu2); color: #fff; }
 #yan a.md[aria-current]::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 8px 0 0 8px; background: var(--altin); }
+#yan #diger-ac .ik:first-child { color: var(--altin); }
+#yan #diger-ac .ik:last-child { margin-left: auto; color: var(--menu-soluk); transition: transform .15s; }
+#yan #diger-ac[aria-expanded=true] .ik:last-child { transform: rotate(180deg); }
+#yan .alt-menu { margin: 2px 4px 4px 14px; padding: 4px; border-radius: 9px; background: #0D1D2C; border: 1px solid #2A4359; }
+#yan .alt-menu[hidden] { display: none; }
 #yan .say { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--menu-soluk); font-variant-numeric: tabular-nums; }
 #yan .say.vurgu { background: var(--altin); color: #2A1E05; border-radius: 9px; padding: 1px 7px; }
 #yan .bosluk { flex: 1; min-height: 10px; }
@@ -158,6 +163,12 @@ a.sayi-kutu:hover { border-color: var(--kenar); color: inherit; }
 .t tr[data-ac]:hover > *, .t tr[data-git]:hover > *, .t tr[data-kalem]:hover > *, .t tr[data-mal]:hover > * { background: #F5F8FA; }
 .t button.satir-ac { border: 0; background: none; padding: 0; text-align: left; font-weight: inherit; }
 .t .soluk { font-weight: 400; }
+.kanal-giris { max-width: 520px; }
+.kanal-giris .uc button { flex: 1; min-height: 38px; font-size: 13.5px; }
+.kanal-giris .uc button[aria-pressed=true] { background: var(--ana); color: #fff; }
+.tl-kutu { position: relative; }
+.tl-kutu input { font-size: 20px; font-weight: 700; padding-right: 44px; }
+.tl-kutu span { position: absolute; right: 13px; top: 0; bottom: 0; display: flex; align-items: center; color: var(--soluk); font-weight: 600; }
 .kur-tablo .orta-yazi { text-align: center; }
 .kur-tablo tr.soluk td, .kur-tablo tr.soluk th { color: var(--soluk); }
 .t tr.bant > * { background: #F3F6F8; font-weight: 700; font-size: 12.5px; color: #35485B; }
