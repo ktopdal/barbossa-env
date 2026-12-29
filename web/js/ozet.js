@@ -16,11 +16,22 @@ const paylasilir = (d) => { try { return dokunmatik() && !!navigator.share && !!
 let B = null;
 const belgeKur = async () => { if (!B) { const [a, b, c, d] = await Promise.all([import('./pdf.js'), import('./tuval.js'), import('./ozetbelge.js'), import('./pdf-baslik.js')]); B = { ...a, ...b, ...c, yazilar: { baslik: d.BASLIK } }; } return B; };
 const kapaklar = new Map();
+const modelKodu = (m) => (/sky/i.test(m || '') ? 'sky' : /alya/i.test(m || '') ? 'alya' : /fly/i.test(m || '') ? 'fly' : '');
 const resimAc = async (url) => { const i = new Image(); i.src = url; await i.decode(); return i; };
 async function kapakAl(model) {
-  const k = /sky/i.test(model || '') ? 'sky' : /alya/i.test(model || '') ? 'alya' : /fly/i.test(model || '') ? 'fly' : '';
-  if (k && !kapaklar.has(k)) try { const r = await fetch(`img/kapak-${k}.jpg`), b = await r.blob(), u = URL.createObjectURL(b), i = await resimAc(u); if (r.ok) kapaklar.set(k, { oge: i, en: i.naturalWidth, boy: i.naturalHeight, veri: new Uint8Array(await b.arrayBuffer()) }); } catch { /* çevrimdışı: kapak düz lacivert olur */ }
-  return kapaklar.get(k) || null;
+  const k = modelKodu(model);
+  return k ? siteResmi(`kapak-${k}`) : null; // çevrimdışı: kapak düz lacivert olur
+}
+async function siteResmi(ad) {
+  if (!kapaklar.has(ad)) try { const r = await fetch(`img/${ad}.jpg`); if (!r.ok) return null; const b = await r.blob(), i = await resimAc(URL.createObjectURL(b)); kapaklar.set(ad, { oge: i, en: i.naturalWidth, boy: i.naturalHeight, veri: new Uint8Array(await b.arrayBuffer()) }); } catch { return null; }
+  return kapaklar.get(ad);
+}
+// Yüklenmeyen fotoğrafların yerine modelin hazır fotoğrafları girer (img/hazir); her bilgilendirmede sıradaki üçlü
+const HAZIR = { sky: 9, alya: 6, fly: 3 }, HZ = 'hazir:';
+async function hazirAl(model, no) {
+  const k = modelKodu(model), bas = k ? ((no - 1) * EN_COK) % HAZIR[k] : 0;
+  const l = k ? await Promise.all(Array.from({ length: EN_COK }, async (_, i) => { const ad = `${k}-${bas + i + 1}`, r = await siteResmi(`hazir/${ad}`); return r && { hazir: HZ + ad, u: `img/hazir/${ad}.jpg`, alt: `${model}, tanıtım fotoğrafı`, r }; })) : [];
+  return l.filter(Boolean);
 }
 // Fotoğraf küçültülür, yönü düzelir, konum gibi gizli bilgileri silinir
 async function fotoOku(dosya) {
@@ -43,7 +54,7 @@ function pdfYap(v, kapak, foto) {
 // Eski bir bilgilendirme, o gün ne yazdıysa öyle yeniden çizilir
 async function eskiyiAc(r) {
   await belgeKur();
-  const [kapak, ...foto] = await Promise.all([kapakAl(r.v.model), ...(r.foto || []).map(async (yol, i) => { try { const x = await sb.storage.from(DEPO).download(yol); if (x.error) return null; const d = await new Promise((ok) => { const o = new FileReader(); o.onload = () => ok(o.result); o.readAsDataURL(x.data); }); return await fotoKur({ d, alt: r.v.foto?.[i]?.alt }); } catch { return null; } })]);
+  const [kapak, ...foto] = await Promise.all([kapakAl(r.v.model), ...(r.foto || []).map(async (yol, i) => { try { if (!yol) return null; const alt = r.v.foto?.[i]?.alt; if (yol.startsWith(HZ)) { const z = await siteResmi(`hazir/${yol.slice(HZ.length)}`); return z && { alt, r: z }; } const x = await sb.storage.from(DEPO).download(yol); if (x.error) return null; const d = await new Promise((ok) => { const o = new FileReader(); o.onload = () => ok(o.result); o.readAsDataURL(x.data); }); return await fotoKur({ d, alt }); } catch { return null; } })]);
   const { dosya } = pdfYap(r.v, kapak, foto.filter(Boolean));
   if (foto.some((f) => !f)) bildir('Fotoğrafların bir kısmı açılamadı', true);
   if (paylasilir(dosya)) { try { await navigator.share({ files: [dosya] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -53,7 +64,7 @@ async function eskiyiAc(r) {
 // ------------------------------------------------------------------ yarım kalan hazırlık bu cihazda durur (kamera açılınca telefon sayfayı yenileyebiliyor)
 const taslakAdi = (id) => `barbossa-ozet:${id}`;
 const taslakOku = (id) => { try { return JSON.parse(localStorage.getItem(taslakAdi(id)) || 'null') || {}; } catch { return {}; } };
-function taslakYaz(id, S) { try { if (S.not || S.foto.length) localStorage.setItem(taslakAdi(id), JSON.stringify({ not: S.not, foto: S.foto.map((f) => ({ d: f.d, alt: f.alt })) })); else localStorage.removeItem(taslakAdi(id)); } catch { /* yer yoksa yalnız bu açılışta durur */ } }
+function taslakYaz(id, S) { try { if (S.not || S.foto.length || !S.hazir) localStorage.setItem(taslakAdi(id), JSON.stringify({ not: S.not, hazir: S.hazir, foto: S.foto.map((f) => ({ d: f.d, alt: f.alt })) })); else localStorage.removeItem(taslakAdi(id)); } catch { /* yer yoksa yalnız bu açılışta durur */ } }
 
 // ------------------------------------------------------------------ bütün müşteriler: kime ne zaman gitti
 export async function gorOzet(id) {
@@ -97,8 +108,9 @@ async function hazirla(id) {
   baslik('Müşteri özeti', { alt: s0 ? esc(s0.ad) : '' });
   await Promise.all([yukle(), belgeKur()]);
   const s = V.siparisler.find((x) => x.id === id), kim = s && siparisMusterisi(s.id);
-  const T = taslakOku(id), S = { not: T.not || '', foto: (await Promise.all((T.foto || []).slice(0, EN_COK).map((f) => fotoKur(f).catch(() => null)))).filter(Boolean), acik: null };
-  const kapak = await kapakAl(s?.model);
+  const T = taslakOku(id), S = { not: T.not || '', hazir: T.hazir !== false, foto: (await Promise.all((T.foto || []).slice(0, EN_COK).map((f) => fotoKur(f).catch(() => null)))).filter(Boolean), acik: null };
+  const [kapak, hazir] = await Promise.all([kapakAl(s?.model), s ? hazirAl(s.model, ozetVerisi(s).v.no) : []]);
+  const fotolar = () => [...S.foto, ...(S.hazir ? hazir.slice(0, EN_COK - S.foto.length) : [])]; // önce yüklenenler, kalan kutulara hazırlar
   if (!gecerli()) return;
   if (!s || stokMu(s) || !kim) { icerik.innerHTML = `<div class="bos">${s ? 'Bu tekne stok için yapılıyor, müşterisi yok.' : 'Sipariş bulunamadı.'} <a href="#/ozet">Müşteri özetlerine dön</a></div>`; return; }
   const ustYazi = () => `<a href="#/tekne/${s.id}">${esc(s.ad)}</a>. ${bilgiYazisi(bilgiDurumu(s))}.${diger.length ? ` Diğer teknesi: ${diger.map((x) => `<a href="#/ozet/${x.id}">${esc(x.ad)}</a>`).join(', ')}` : ''}`;
@@ -111,6 +123,7 @@ async function hazirla(id) {
       <section class="kart"><h2>2. Not</h2><label for="oz-not" style="margin-top:0;font-weight:400;font-size:13px">Bu bilgilendirmeyle gidecek bir not var mı?</label><textarea id="oz-not" rows="4" maxlength="900" placeholder="Boş bırakırsan not bölümü çıkmaz">${esc(S.not)}</textarea><div class="gec" id="oz-not-uyari" style="font-size:12.5px;margin-top:4px" hidden>Not sayfaya sığmıyor, biraz kısalt.</div></section>
       <section class="kart"><h2>3. Fotoğraflar</h2><div class="soluk" style="font-size:13px;margin:-2px 0 8px">En çok ${EN_COK} tane. Çek ya da seç, sayfadaki yerine kendisi oturur.</div><div class="foto-kutular" id="oz-foto"></div>
         <div class="dugmeler">${dokunmatik() ? `<button type="button" class="btn ikincil" id="oz-cek">${ikon('foto', 18)}Fotoğraf çek</button>` : ''}<button type="button" class="btn ikincil" id="oz-sec">${ikon('resim', 18)}${dokunmatik() ? 'Galeriden seç' : 'Fotoğraf seç'}</button></div>
+        ${hazir.length ? '<label class="satir" style="margin-top:10px;font-weight:400"><input type="checkbox" id="oz-hazir"> Boş kalan kutulara hazır fotoğraf koy</label>' : ''}
         <input type="file" id="oz-kamera" accept="image/*" capture="environment" hidden><input type="file" id="oz-galeri" accept="image/*" multiple hidden></section>
       <section class="kart"><div class="satir"><span class="esnek"><b>${esc(kim.ad)}</b><span class="soluk" style="display:block">Belgede adı böyle yazar. ${kim.kayit?.tel ? esc(kim.kayit.tel) : 'Telefonu yazılı değil.'}</span></span><button type="button" class="btn ikincil kucuk" id="oz-kisi">${kim.kayit ? 'Düzenle' : 'Bilgilerini yaz'}</button></div></section>
       <div id="oz-gitti"></div><div id="oz-eski" class="yalniz-genis"></div></div>
@@ -122,7 +135,7 @@ async function hazirla(id) {
   const onizle = () => {
     if (!gecerli()) return;
     const c = $('#oz-tuval'), p = new B.Tuval(c, Math.min(1900, Math.max(1190, $('#oz-kagit').clientWidth * (devicePixelRatio || 1))), B.yazilar);
-    son = ciz(p, veri().v, kapak, S.foto); $('#oz-not-uyari').hidden = !son.notKesildi;
+    son = ciz(p, veri().v, kapak, fotolar()); $('#oz-not-uyari').hidden = !son.notKesildi;
   };
   const degisti = (ms = 250) => { clearTimeout(bekler); bekler = setTimeout(() => { taslakYaz(id, S); onizle(); }, ms); };
 
@@ -148,7 +161,8 @@ async function hazirla(id) {
     $$('[data-asama]').forEach((b) => (b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') yaz(b, () => hazirYaz(Number(b.dataset.asama), Number(b.dataset.d))); }));
   };
   const fotoCiz = () => {
-    $('#oz-foto').innerHTML = Array.from({ length: EN_COK }, (_, i) => { const f = S.foto[i]; return f ? `<div class="foto-kutu"><img src="${f.d}" alt="Fotoğraf ${i + 1}"><button type="button" class="foto-sil" data-sil="${i}" aria-label="Fotoğraf ${i + 1}, çıkar">${ikon('kapat', 15)}</button><input data-alt="${i}" value="${esc(f.alt)}" maxlength="60" placeholder="Altına yazı" aria-label="Fotoğraf ${i + 1}, altına yazı"></div>` : `<button type="button" class="foto-kutu bosta" data-bosta aria-label="Fotoğraf ekle">${ikon('foto', 24)}<span>${i + 1}</span></button>`; }).join('');
+    $('#oz-foto').innerHTML = Array.from({ length: EN_COK }, (_, i) => { const f = S.foto[i]; return f ? `<div class="foto-kutu"><img src="${f.d}" alt="Fotoğraf ${i + 1}"><button type="button" class="foto-sil" data-sil="${i}" aria-label="Fotoğraf ${i + 1}, çıkar">${ikon('kapat', 15)}</button><input data-alt="${i}" value="${esc(f.alt)}" maxlength="60" placeholder="Altına yazı" aria-label="Fotoğraf ${i + 1}, altına yazı"></div>` : (h => `<button type="button" class="foto-kutu bosta ${h ? 'hazir' : ''}" data-bosta aria-label="${h ? 'Hazır fotoğraf, kendi fotoğrafını koy' : 'Fotoğraf ekle'}">${h ? `<img src="${h.u}" alt=""><i>Hazır</i>` : `${ikon('foto', 24)}<span>${i + 1}</span>`}</button>`)(fotolar()[i]); }).join('');
+    if ($('#oz-hazir')) $('#oz-hazir').checked = S.hazir;
     $$('[data-sil]').forEach((b) => (b.onclick = () => { S.foto.splice(Number(b.dataset.sil), 1); fotoCiz(); degisti(0); }));
     $$('[data-alt]').forEach((x) => (x.oninput = () => { S.foto[Number(x.dataset.alt)].alt = x.value.trim(); degisti(); }));
     $$('[data-bosta]').forEach((b) => (b.onclick = () => $('#oz-galeri').click()));
@@ -176,10 +190,10 @@ async function hazirla(id) {
   };
   // Paylaşma menüsü ancak dokunur dokunmaz açılabildiği için dosya o anda, beklemeden yapılır
   const ver = async (paylas) => {
-    const { v, odeme } = veri(), r = pdfYap(v, kapak, S.foto);
+    const { v, odeme } = veri(), hepsi = fotolar(), r = pdfYap(v, kapak, hepsi);
     if (r.notKesildi) { bildir('Not sayfaya sığmıyor, biraz kısalt', true); $('#oz-not').focus(); return; }
     if (paylas && paylasilir(r.dosya)) { try { await navigator.share({ files: [r.dosya] }); } catch (e) { if (e.name === 'AbortError') return; indir(r.dosya); } } else indir(r.dosya);
-    const foto = [...S.foto], kayit = { _k: `bilgi:${s.id}:${v.gun}`, ad: v.ad, gun: v.gun, no: v.no, yol: 'pdf', v: { ...v, foto: foto.map((f) => ({ alt: f.alt })) }, odeme, foto: [] };
+    const foto = [...S.foto], kayit = { _k: `bilgi:${s.id}:${v.gun}`, ad: v.ad, gun: v.gun, no: v.no, yol: 'pdf', v: { ...v, foto: hepsi.map((f) => ({ alt: f.alt })) }, odeme, foto: hepsi.map((f) => f.hazir || null) }; // yüklenenlerin yeri birazdan dolar
     await kayitYaz('bilgi:', kayit);
     bildir(paylas ? 'Gönderildi olarak yazıldı' : tel ? 'PDF indi. WhatsApp\'ta müşteriye ekle.' : 'PDF indi');
     S.not = ''; S.foto = []; taslakYaz(id, S); // gönderilen saklandı, taslağa gerek kalmadı; ekrandaki hâli bu açılışta kalsın
@@ -188,7 +202,7 @@ async function hazirla(id) {
     if (foto.length) try { // fotoğraflar arkadan yüklenir; olmazsa belge fotoğrafsız saklanır
       const yollar = [];
       for (const [i, f] of foto.entries()) { const yol = `${D.ben.id}/ozet-${s.id}-${v.gun}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}${i}.jpg`, x = await sb.storage.from(DEPO).upload(yol, new Blob([f.r.veri], { type: 'image/jpeg' }), { contentType: 'image/jpeg' }); if (x.error) throw x.error; yollar.push(yol); }
-      if (V.ayar[kayit._k]) await gunluksuz(() => kayitYaz('bilgi:', { ...kayit, foto: yollar }));
+      if (V.ayar[kayit._k]) await gunluksuz(() => kayitYaz('bilgi:', { ...kayit, foto: kayit.foto.map((y, i) => y || yollar[i]) }));
     } catch (e) { console.warn('Fotoğraf saklanamadı', e); }
   };
 
@@ -200,6 +214,7 @@ async function hazirla(id) {
   $('#oz-sec').onclick = () => $('#oz-galeri').click();
   $('#oz-cek')?.addEventListener('click', () => $('#oz-kamera').click());
   $('#oz-kamera').onchange = $('#oz-galeri').onchange = fotoAl;
+  $('#oz-hazir')?.addEventListener('change', (e) => { S.hazir = e.target.checked; fotoCiz(); degisti(0); });
   $('#oz-kisi').onclick = () => musteriFormu(kim, yenile);
   $('#oz-kagit').onclick = () => $('#oz-kagit').classList.toggle('buyuk');
   $$('[data-paylas]').forEach((b) => (b.onclick = () => ver(true)));
