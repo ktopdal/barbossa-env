@@ -26,9 +26,9 @@ p { margin: 0 0 8px; }
 
 /* ------------------------------------------------------------ menü */
 #yan { position: fixed; inset: 0 auto 0 0; width: 226px; z-index: 35; background: var(--menu); color: var(--menu-yazi); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #35516A transparent; --ikon-zemin: var(--menu); }
-#yan .logo { display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 10px; padding: 7px; margin: 0 4px 10px; }
-#yan .logo img { display: block; height: 70px; width: auto; }
-#yan .ustad { padding: 0 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .13em; color: var(--menu-soluk); }
+#yan .logo { display: block; margin: 0 auto 9px; }
+#yan .logo img { display: block; height: 84px; width: auto; }
+#yan .ustad { padding: 0 10px; text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .13em; color: var(--menu-soluk); }
 #yan .bolum-ad { padding: 13px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .09em; color: var(--menu-soluk); }
 #yan a.md, #yan button { position: relative; display: flex; align-items: center; gap: 11px; min-height: 35px; padding: 0 10px; border-radius: 8px; color: #E3EBF1; text-decoration: none; font-weight: 600; font-size: 14px; border: 0; background: none; text-align: left; width: 100%; }
 #yan a.md .ik { color: var(--altin); }
@@ -210,6 +210,14 @@ a.kalem { color: inherit; text-decoration: none; }
 button.kalem { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: none; text-align: left; }
 .kart.kalem { border: 1px solid var(--cizgi); }
 
+.kalem.bil .ad, .kalem.bil .esnek .soluk { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.kalem.bil > .soluk, .kalem.bil > .rozet { flex: none; }
+.kalem.bil .rozet .ik { display: inline-block; vertical-align: -2px; margin-right: 3px; }
+.bil-saat { flex: none; width: 46px; padding: 4px 0; border-radius: 7px; background: var(--bant); text-align: center; font-weight: 700; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.bil.ozel .bil-saat { background: var(--ana-zemin); color: var(--ana-koyu); }
+.bil-on { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: var(--zemin); white-space: pre-line; overflow-wrap: anywhere; }
+.bil-on b { display: block; margin-bottom: 2px; }
+.bil-uyari { border-color: #EBC79B; background: var(--turuncu-zemin); }
 .rozet { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 11.5px; line-height: 1.5; font-weight: 700; white-space: nowrap; background: #E6ECF0; color: #40525F; }
 .d-talep, .rozet.uyari { background: var(--turuncu-zemin); color: var(--turuncu); }
 .d-siparis, .rozet.bilgi { background: var(--mavi-zemin); color: var(--mavi); }

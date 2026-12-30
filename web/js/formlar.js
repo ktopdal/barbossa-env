@@ -11,6 +11,7 @@ export function formModal(baslikMetni, alanlar, kayit, kaydet, sil, { alt = '', 
     if (a.t === 'secim') return `<select ${id}>${a.s.map(([d, l]) => `<option value="${esc(d)}" ${String(v) === String(d) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     if (a.t === 'uzun') return `<textarea ${id}>${esc(v)}</textarea>`;
     if (a.t === 'tarih') return `<input ${id} type="date" value="${esc(v)}">`;
+    if (a.t === 'saat') return `<input ${id} type="time" value="${esc(v)}">`;
     if (a.t === 'sayi') return `<input ${id} inputmode="decimal" autocomplete="off" value="${esc(sayiYaz(v))}">`;
     if (a.t === 'ted') return `<button type="button" class="sec-alan ${v ? '' : 'bosta'}" data-ted="${a.k}"><span>${esc(v ? tedAd(v) : a.bos || 'Seç')}</span>${ikon('asagi', 15)}</button><input type="hidden" ${id} value="${esc(v)}">`;
     return `<input ${id} value="${esc(v)}" autocomplete="off" ${a.oneri ? `list="f-${a.k}-l"` : ''}>${a.oneri ? `<datalist id="f-${a.k}-l">${a.oneri.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>` : ''}`;
@@ -52,7 +53,7 @@ export function formModal(baslikMetni, alanlar, kayit, kaydet, sil, { alt = '', 
     }); });
     if (sil) $('#f-sil', m).onclick = async () => { if (confirm(silSor)) { try { await sil(); kapat(); } catch { /* hata gösterildi */ } } };
     if (hazir) { hazir(m, oku); m.addEventListener('input', () => hazir(m, oku)); }
-    if (matchMedia('(pointer: fine)').matches) $('input:not([type=checkbox]):not([type=date]), select', m)?.focus();
+    if (matchMedia('(pointer: fine)').matches) $('input:not([type=checkbox]):not([type=date]):not([type=time]), select, textarea', m)?.focus();
   });
 }
 const alanHatasi = (metin, alan) => { bildir(metin, true); return Object.assign(new Error(metin), { alan }); };

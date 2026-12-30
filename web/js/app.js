@@ -18,6 +18,7 @@ import { gorOzet } from './ozet.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
 import { gorKanal, kanalAdi } from './kanal.js';
+import { gorWebPush, bildirimFormu } from './webpush.js';
 import { gorKurulum, pushSessizYenile } from './kurulum.js';
 import { paraGirisi, odeme } from './formlar.js';
 import { aramaAc } from './arama.js';
@@ -105,7 +106,7 @@ const MENU = [
   ]],
 ];
 // Menünün en altındaki "Diğer APP": basınca küçük menüsü açılır. Yeni bir ekran buraya bir satır olarak eklenir: [ad, adres, desen, simge, güncel adı]
-const DIGER = [['Kanal Oran APP', '#/app/kanal', /^#\/app\/kanal/, 'oran', kanalAdi]];
+const DIGER = [['Kanal Oran APP', '#/app/kanal', /^#\/app\/kanal/, 'oran', kanalAdi], ['Web Push', '#/app/bildirim', /^#\/app\/bildirim/, 'gonder', () => 'Web Push']];
 // Usta ve satın alma hesapları (kullanılırsa) yalnız kendi ekranlarını görür
 const menuDiger = () => [['', [
   ['Ana sayfa', '#/', /^#?\/?$/, 'panel'], ['Talep aç', '#/talep-ac', /^#\/talep-ac/, 'arti'], ['Talepler', '#/talepler', /^#\/talep(ler|\/)/, 'dosya'],
@@ -125,7 +126,7 @@ function menuKur() {
   ['#ara-ac', '#yedek-al', '#zil'].forEach((x) => ($(x).hidden = !yon));
   menuKapat();
   if (!acik) { $('#yan').innerHTML = ''; $('#alt').innerHTML = ''; return; }
-  $('#yan').innerHTML = `<a class="logo" href="#/" aria-label="Barbossa, ana panel"><img src="icons/logo-yatay.webp" alt="Barbossa Marine &amp; Yacht" width="87" height="70"></a><div class="ustad">BARBOSSA ERP</div>
+  $('#yan').innerHTML = `<a class="logo" href="#/" aria-label="Barbossa, ana panel"><img src="icons/logo-beyaz.webp" alt="Barbossa Marine &amp; Yacht" width="48" height="84"></a><div class="ustad">BARBOSSA ERP</div>
     ${menu().map(([bolum, l]) => `${bolum ? `<div class="bolum-ad">${bolum}</div>` : '<div class="bolum-ad"></div>'}${l.map(([ad, h, , ik], i) => `<a class="md" href="${h}" data-md="${bolum}${i}">${ikon(ik)}<span>${ad}</span></a>`).join('')}`).join('')}
     ${yon ? `<div class="bolum-ad"></div><button type="button" class="md" id="diger-ac" aria-expanded="false" aria-controls="diger-liste">${ikon('app')}<span>Diğer APP</span>${ikon('asagi', 15)}</button>
     <div class="alt-menu" id="diger-liste" hidden>${DIGER.map(([ad, h, , ik]) => `<a class="md" href="${h}">${ikon(ik, 18)}<span>${ad}</span></a>`).join('')}</div>` : ''}
@@ -199,14 +200,14 @@ document.addEventListener('keydown', (e) => {
 function hizliEkle() {
   const l = [['para', 'finans', 'Para girişi', 'Müşteriden ya da başka yerden gelen'], ['odeme', 'finans', 'Ödeme', 'Kasadan ya da karttan çıkan'], ['personel', 'personel', 'Personele para', 'Bir ya da birkaç kişiye verilen'], ['#/satinalma', 'satinalma', 'Satın alma talebi', 'Tekneye ya da genele alınacaklar'],
     ...(V.alim.some((a) => !a.taslak && a.gelen < a.kalemler.length) ? [['#/satinalma/talepler', 'envanter', 'Mal geldi', 'Bekleyen taleplerden birini seç']] : []),
-    ['#/ozet', 'ozet', 'Müşteri özeti', 'Müşteriye gidecek tek sayfalık bilgilendirme'], ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma'], ['hatirlatma', 'zil', 'Hatırlatma', 'Günü olan ödeme, alacak ya da senet']];
+    ['#/ozet', 'ozet', 'Müşteri özeti', 'Müşteriye gidecek tek sayfalık bilgilendirme'], ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma'], ['hatirlatma', 'zil', 'Hatırlatma', 'Günü olan ödeme, alacak ya da senet'], ['bildirim', 'gonder', 'Telefona bildirim', 'Seçtiğin gün ve saatte telefonuna gelecek yazı']];
   modal(`<h2>Hızlı ekle</h2><div class="liste" style="margin-top:10px">${l.map(([k, ik, ad, not]) => `<button type="button" class="kalem" data-h="${k}"><span style="color:var(--ana)">${ikon(ik, 22)}</span><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></button>`).join('')}</div>
     <div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => $$('[data-h]', m).forEach((b) => (b.onclick = async () => {
     const k = b.dataset.h;
     kapat();
     if (k[0] === '#') { location.hash = k; return; }
     if (!V.h) await (await import('./veri.js')).yukle();
-    ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), personel: () => paraDagit(rota), hatirlatma: () => hatirlatmaFormu(rota), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
+    ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), personel: () => paraDagit(rota), hatirlatma: () => hatirlatmaFormu(rota), bildirim: () => bildirimFormu({}, () => (location.hash === '#/app/bildirim' ? rota() : (location.hash = '#/app/bildirim'))), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
   })));
 }
 
@@ -239,6 +240,7 @@ const ROTALAR = [
   [/^#\/maliyet\/tekne(?:\/(\d+))?$/, gorTekneMaliyet, Y],
   [/^#\/gecmis$/, gorGecmis, { ...Y, dar: true }],
   [/^#\/app\/kanal$/, gorKanal, Y],
+  [/^#\/app\/bildirim$/, gorWebPush, Y],
   [/^#\/ayarlar$/, gorAyarlar, { ...Y, dar: true }],
   [/^#\/yonetim(?:\/(\w+))?$/, gorYonetim, { ...Y, dar: true }],
   [/^#\/talep-ac(?:\?(.*))?$/, gorTalepAc, { dar: true }],

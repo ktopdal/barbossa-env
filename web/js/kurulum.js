@@ -1,6 +1,5 @@
 // Barbossa ERP - telefona kurulum rehberi ve bildirimler
-import { sb, D, $, $$, icerik, bildir, baslik, bekci, yonetici } from './ortak.js';
-import { V, yukle, ayar, ayarYaz } from './veri.js';
+import { sb, D, $, icerik, bildir, baslik, bekci, yonetici } from './ortak.js';
 import { VAPID_PUBLIC_KEY } from './config.js';
 
 let kurulumOlayi = null;
@@ -16,13 +15,9 @@ const kapaliYaz = (d) => { try { if (d) localStorage.setItem(KAPALI, '1'); else 
 // Telefonda bildirim açılmadıysa ana panel hatırlatır (bilgisayarda söylemez)
 export const bildirimYok = () => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches && !kapaliMi() && !('Notification' in window && Notification.permission === 'granted');
 
-const VAKIT = [['bildirim_sabah', 'Sabah', '09:00'], ['bildirim_ogle', 'Gün ortası', '12:30']]; // sunucudaki program da aynı saatleri varsayar
-const SAATLER = Array.from({ length: 29 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
-
 export async function gorKurulum() {
   const gecerli = bekci(), yon = yonetici();
   baslik(D.ben ? 'Telefon ve bildirimler' : 'Telefona kurulum', !!D.ben);
-  if (yon) await yukle().catch(() => {});
   const izin = 'Notification' in window ? Notification.permission : 'yok', ab = destek() && izin === 'granted' ? await abonelik() : null, acik = !!ab && !kapaliMi();
   if (!gecerli()) return;
   const durum = !D.ben ? '<p class="soluk">Bildirimleri açmak için önce giriş yap.</p>'
@@ -32,9 +27,9 @@ export async function gorKurulum() {
     : '<button type="button" class="btn tam" id="push-btn">Bildirimleri aç</button><p class="soluk" style="margin:7px 0 0">Telefon bir kez izin sorar, sonra bir daha sormaz. Açılınca hemen bir deneme bildirimi gelir.</p>';
   icerik.innerHTML = `
     <section class="kart"><h2>Bildirimler</h2>
-      ${yon ? '<p style="margin:0 0 8px">Sabah günü yaklaşan ödemeler, alacaklar ve kur; gün ortasında yeniden kur gelir. Kur, ING\'nin euro ve dolar alışı ile Merkez Bankası\'nın satışıdır.</p>' : '<p class="soluk">Usta talepleri ve teslim bildirimleri için aç.</p>'}
+      ${yon ? '<p style="margin:0 0 8px">Sabah günü yaklaşan ödemeler, alacaklar ve kur; gün ortasında yeniden kur gelir. Kendi eklediğin bildirimler de seçtiğin saatte düşer.</p>' : '<p class="soluk">Usta talepleri ve teslim bildirimleri için aç.</p>'}
       ${durum}
-      ${yon ? `<div class="ikili-alan" style="margin-top:10px">${VAKIT.map(([k, a, v]) => `<div><label for="bs-${k}" style="margin-top:4px">${a}</label><select id="bs-${k}" data-vakit="${k}">${SAATLER.map((s) => `<option value="${s}" ${(ayar(k) || v) === s ? 'selected' : ''}>${s.replace(':', '.')}</option>`).join('')}<option value="yok" ${ayar(k) === 'yok' ? 'selected' : ''}>Gönderme</option></select></div>`).join('')}</div>` : ''}</section>
+      ${yon ? '<p style="margin:12px 0 0"><a href="#/app/bildirim">Hangi bildirim ne zaman gidiyor, saatleri ve kendi bildirimlerin: Web Push sayfası</a></p>' : ''}</section>
     ${kurulu() ? '' : `<section class="kart"><h2>iPhone'a kurma (Safari)</h2>
       <ol class="adim-liste">
         <li>Bu sayfayı <b>Safari</b> ile aç.</li>
@@ -50,10 +45,9 @@ export async function gorKurulum() {
         <li>Ana ekrandaki simgeden açıp giriş yap, sonra bildirimleri aç.</li></ol>`}</section>`}
     ${!D.ben ? '<a class="btn tam" href="#/giris">Giriş sayfasına dön</a>' : ''}`;
   $('#kur-btn')?.addEventListener('click', async () => { kurulumOlayi.prompt(); await kurulumOlayi.userChoice; kurulumOlayi = null; gorKurulum(); });
-  $('#push-btn')?.addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; try { kapaliYaz(false); if (await pushAc(true)) await dene(); } finally { b.disabled = false; if (gecerli()) gorKurulum(); } });
+  $('#push-btn')?.addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; try { await bildirimAc(); } finally { b.disabled = false; if (gecerli()) gorKurulum(); } });
   $('#push-dene')?.addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; try { if (await pushAc(true)) await dene(); } finally { b.disabled = false; } });
   $('#push-kapat')?.addEventListener('click', async () => { kapaliYaz(true); const a = await abonelik(); if (a) { await sb.from('push_abonelikleri').delete().eq('endpoint', a.endpoint); await a.unsubscribe().catch(() => {}); } bildir('Bu cihaza bildirim gelmeyecek'); if (gecerli()) gorKurulum(); });
-  $$('[data-vakit]').forEach((x) => (x.onchange = async () => { await ayarYaz(x.dataset.vakit, x.value); bildir(x.value === 'yok' ? 'Bu bildirim gönderilmeyecek' : `Her gün ${x.value.replace(':', '.')}`); }));
 }
 
 function b64(s) {
@@ -80,6 +74,12 @@ async function pushAc(gorunur = false) {
     if (gorunur) bildir('Bildirim açılamadı: ' + e.message, true);
     return false;
   }
+}
+// "Bildirimleri aç": izin bu cihazda istenemiyorsa kurulum rehberine gider (iPhone'da önce ana ekrana eklenmeli)
+export async function bildirimAc() {
+  if (!destek() || Notification.permission === 'denied') { location.hash = '#/kurulum'; return; }
+  kapaliYaz(false);
+  if (await pushAc(true)) await dene();
 }
 // Sunucudan bu telefona gerçek bir bildirim: çalıştığı hemen görülsün
 async function dene() {
