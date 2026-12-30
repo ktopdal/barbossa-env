@@ -29,7 +29,7 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `supabase/seed.sql` | Eski başlangıç verisi (repoda yok). Güncel liste V31 "Sky 11 Envanter" sayfasından aktarıldı (28.12.2026) |
 | `supabase/functions/admin-users` | Yönetici işlemleri: kullanıcı ekleme, şifre sıfırlama, kilitleme |
 | `supabase/functions/push` | Usta talepleri için web push bildirimleri |
-| `supabase/functions/gunluk` | Zamanlayıcının 15 dakikada bir çağırdığı iş: kurları kaydeder, vakti gelen telefon bildirimlerini gönderir. Zamanlayıcısı `0003_zamanlayici.sql`, `0004_zamanlayici_24_saat.sql` |
+| `supabase/functions/gunluk` | Zamanlayıcının çağırdığı iş: kurları kaydeder, vakti gelen telefon bildirimlerini dakikasında gönderir. Zamanlayıcı (`0005_her_dakika.sql`) her dakika bakar, çeyrek saatler dışında yalnız o dakikaya yazılmış bir bildirim varsa çağırır. `kapi.ts`: Barbossa uygulamasının sohbetinden gelen alarm istekleri; şifre yoktur, GitHub Actions'ın kimlik jetonuna (OIDC) bakılır |
 | `scripts/veri_uret.py` | Excel "App Veri" sayfasının CSV'sinden `seed.sql` üretir |
 | `scripts/test/` | Yerel PostgreSQL üzerinde RLS testleri |
 
@@ -45,7 +45,7 @@ Kilitlenen kullanıcının tüm veri erişimi RLS ile anında kesilir; uygulama 
 
 Talepler `maliyet_kalemleri` tablosunda `kapsam = 'satinalma'` satırlarıdır; alanların anlamı `web/js/veri.js` içinde yazılıdır. Ödenen tutar saklanmaz, notunda talep numarası geçen kasa çıkışlarından tedarikçiye ve para birimine göre hesaplanır.
 
-Müşteri, tedarikçi, personel ve düzenli ödeme kartları ile değişiklik günlüğü, `nakit_ayarlar` tablosunda `musteri:…`, `tedarikci:…`, `personel:…`, `duzenli:…`, `bilgi:…`, `bildirim:…` ve `gecmis:…` anahtarlı JSON kayıtlardır. `kur_ing`, `kur_tcmb`, `bildirim_kaydi` (giden bildirimler, 30 gün) ve `bildirim_son` kayıtlarını sunucudaki günlük iş, `bildirim_kuyrugu` (hatırlatma listesi) ve `bildirim_istisna` (tek güne özel değişiklik ve silmeler) kayıtlarını program yazar. Aylık maaşlar ve düzenli ödemelerin vadeleri bu kartlardan hesaplanır, ayrıca satır yazılmaz; kartla yapılan ödemeler kasadan değil kart borcundan düşer.
+Müşteri, tedarikçi, personel ve düzenli ödeme kartları ile değişiklik günlüğü, `nakit_ayarlar` tablosunda `musteri:…`, `tedarikci:…`, `personel:…`, `duzenli:…`, `bilgi:…`, `bildirim:…` ve `gecmis:…` anahtarlı JSON kayıtlardır. `kur_ing`, `kur_tcmb`, `bildirim_giden:<gün>:<no>` (giden her bildirim, 30 gün) ve `bildirim_son` kayıtlarını sunucudaki günlük iş, `bildirim_kuyrugu` (hatırlatma listesi) ve `bildirim_istisna` (tek güne özel değişiklik ve silmeler) kayıtlarını program yazar. Aylık maaşlar ve düzenli ödemelerin vadeleri bu kartlardan hesaplanır, ayrıca satır yazılmaz; kartla yapılan ödemeler kasadan değil kart borcundan düşer.
 
 ## Önceki görünüme dönüş
 
