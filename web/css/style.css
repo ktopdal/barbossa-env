@@ -215,6 +215,16 @@ button.kalem { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; b
 .kalem.bil .rozet .ik { display: inline-block; vertical-align: -2px; margin-right: 3px; }
 .bil-saat { flex: none; width: 46px; padding: 4px 0; border-radius: 7px; background: var(--bant); text-align: center; font-weight: 700; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .bil.ozel .bil-saat { background: var(--ana-zemin); color: var(--ana-koyu); }
+/* kartı sola kaydırma (kaydir.js): kart yana kayar, altından düğme çıkar */
+.kaydir { position: relative; overflow: hidden; --x: 0px; }
+.kaydir > .kalem { position: relative; background: var(--kart); transform: translateX(var(--x)); transition: transform .2s ease-out; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.liste > .kaydir:first-child > .kalem { border-top: 0; }
+.kaydir-dugme { position: absolute; inset: 0; padding: 0; border: 0; background: var(--kirmizi); color: #fff; font-weight: 700; font-size: 13.5px; visibility: hidden; transition: visibility 0s .2s; touch-action: pan-y pinch-zoom; }
+.kaydir-dugme > span { position: absolute; inset: 0 0 0 auto; width: 84px; display: flex; align-items: center; justify-content: center; gap: 5px; transition: transform .16s ease-out; }
+.kaydir:is(.oynar, .acik, .gider) > .kaydir-dugme { visibility: visible; transition: none; }
+.kaydir.oynar > .kalem { transition: none; }
+.kaydir.tam > .kaydir-dugme > span { transform: translateX(calc(84px + var(--x))); }
+.kaydir.gider { transition: height .16s ease-out .13s; }
 .bil-on { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: var(--zemin); white-space: pre-line; overflow-wrap: anywhere; }
 .bil-on b { display: block; margin-bottom: 2px; }
 .bil-uyari { border-color: #EBC79B; background: var(--turuncu-zemin); }
@@ -423,6 +433,7 @@ table.uretim td input { width: 19px; height: 19px; display: block; }
 /* ------------------------------------------------------------ pencere, bildirim, giriş */
 #bildirim { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 20px); background: #14263A; color: #fff; padding: 10px 17px; border-radius: 9px; z-index: 60; max-width: 90vw; font-weight: 600; font-size: 13.5px; box-shadow: 0 6px 24px rgba(10, 26, 38, .25); }
 #bildirim.hata { background: var(--kirmizi); }
+#bildirim button { margin: -10px -17px -10px 6px; padding: 10px 17px 10px 12px; border: 0; background: none; color: #8ADFD6; font-weight: 700; white-space: nowrap; }
 body:has(.modal-arka) #bildirim { bottom: auto; top: calc(env(safe-area-inset-top) + 10px); }
 .modal-arka { position: fixed; inset: 0; background: rgba(9, 22, 34, .5); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .modal { background: #fff; width: 100%; max-width: 520px; max-height: 92vh; max-height: 92dvh; overflow: auto; border-radius: 13px; padding: 17px 19px 18px; outline: 0; overscroll-behavior: contain; }
@@ -561,4 +572,4 @@ body.giriste main { max-width: none; }
 }
 @media (min-width: 640px) and (max-width: 959px) { #govde { padding-left: 18px; padding-right: 18px; } #cubuk { margin-left: -18px; margin-right: -18px; padding-left: 12px; padding-right: 12px; } .iki > * { flex-basis: 320px; } .sayilar { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
 @media print { #yan, #alt, #eylem, #cubuk { display: none !important; } body.girisli #govde { margin: 0; } }
-@media (prefers-reduced-motion: reduce) { #yan { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #yan, .kaydir, .kaydir > .kalem, .kaydir-dugme > span { transition: none; } }

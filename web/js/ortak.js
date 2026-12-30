@@ -91,13 +91,20 @@ export const sayiOku = (s) => {
 export const sayiYaz = (n) => (n == null || n === '' ? '' : String(Math.round(Number(n) * 1e6) / 1e6).replace('.', ','));
 
 let bildirimZaman;
-export function bildir(metin, hata = false) {
+// eylem { ad, yap }: yazının yanında bir düğme de çıkar ("Geri al"), çubuk altı saniye durur
+export function bildir(metin, hata = false, eylem = null) {
   const b = $('#bildirim');
   b.textContent = metin;
   b.className = hata ? 'hata' : '';
+  if (eylem) {
+    const d = document.createElement('button');
+    d.type = 'button'; d.textContent = eylem.ad;
+    d.onclick = () => { b.hidden = true; eylem.yap(); };
+    b.append(' ', d);
+  }
   b.hidden = false;
   clearTimeout(bildirimZaman);
-  bildirimZaman = setTimeout(() => (b.hidden = true), hata ? 6000 : 2500);
+  bildirimZaman = setTimeout(() => (b.hidden = true), hata || eylem ? 6000 : 2500);
 }
 export function hataVarsa(error) {
   if (error) {

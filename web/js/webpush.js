@@ -2,10 +2,11 @@
 // Programın kendi bildirimleri ile elle eklenenler aynı listede durur; hangi gün ne gideceğini bildirim-plan.js söyler, sunucudaki gönderen program da aynı dosyayı kullanır.
 // Kayıtlar nakit_ayarlar'da: 'bildirim:<no>' eklenen { mesaj, gun, saat, tekrar }, 'bildirim_istisna' tek günlük değişiklik ve silmeler, 'bildirim_giden:<gün>:<no>' gidenler (sunucu yazar).
 // Eklenenlerin bir kısmını Barbossa uygulamasının sohbeti ekler (kaynak: 'sohbet'; sunucudaki kapi.ts)
-import { sb, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, genisYazi, veBagla } from './ortak.js';
+import { sb, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, genisYazi, veBagla, gezinti } from './ortak.js';
 import { V, yukle, ayar, ayarYaz, kayitlar, kayitYaz, kayitSil, gunAy, tamGun } from './veri.js';
 import { formModal } from './formlar.js';
 import { bildirimAc, bildirimYok } from './kurulum.js';
+import { kaydirBagla, kaydirKapat, kaydirCikar, kaydirmaBitince } from './kaydir.js';
 import { kuyrukListe, gunKalemleri, satir as kalemSatiri, satirBagla as kalemBagla } from './hatirlatma.js';
 import { PROGRAM, GUNLER, gunPlani, gunEkle, haftaGunu, dakika, istanbul, sonrakiGun, sure } from './bildirim-plan.js';
 
@@ -42,6 +43,45 @@ async function gidenOku() {
 }
 const kayitVar = (gun, id) => GIDEN[gun]?.[id];
 
+// ------------------------------------------------------------------ silme
+const bittiMi = (x, an) => x.gun < an.gun || hal(x, an).d === 'gitti';
+// Art arda silinenler aynı kayda yazar (bildirim_istisna); biri öbürünü ezmesin diye sırayla yapılır
+let sonYazma = Promise.resolve();
+const sirayla = (is) => { const p = sonYazma.then(is); sonYazma = p.catch(() => {}); return p; };
+const siliniyor = new Set(); // sunucuda silinmesi süren kartlar, o arada liste yeniden çizilirse görünmez
+let silinen = []; // "Geri al" çubuğu dururken silinenlerin geri alma işleri
+// Bir günü ya da (hep) bütün tekrarları siler, geri alan işi döndürür. Giden bildirim yalnız listeden kalkar: gönderme kaydı durur, bir daha gitmez
+async function kaldir(x, hep) {
+  const p = program(x.id), kart = p ? null : kayitlar(ON).find((k) => k._k === ON + x.id), geri = [];
+  const buKart = kart && !kart.tekrar && kart.gun === x.gun; // başka güne alınmış bir kezliğin eski kaydı silinirken yeni günü durur
+  if (hep && p) { const eski = ayar(p.ayar) || ''; await ayarYaz(p.ayar, 'yok'); geri.push(() => ayarYaz(p.ayar, eski)); }
+  else {
+    if (buKart || (kart && hep)) { await kayitSil(kart._k); geri.push(() => kayitYaz(ON, kart)); }
+    if (!hep && (!buKart || kayitVar(x.gun, x.id))) { const eski = oku('bildirim_istisna')[x.gun]?.[x.id]; await istisnaYaz(x.gun, x.id, 0); geri.push(() => istisnaYaz(x.gun, x.id, eski)); }
+  }
+  return async () => { for (const g of geri.reverse()) await g(); };
+}
+async function sil(x, hep, sonra) {
+  const an = istanbul(), no = `${x.gun}|${x.id}`;
+  if (!hep) siliniyor.add(no);
+  let geri;
+  try { geri = await sirayla(() => kaldir(x, hep)); } finally { siliniyor.delete(no); }
+  if ($('#bildirim').hidden || !$('#bildirim button')) silinen = [];
+  silinen.push(geri);
+  bildir(silinen.length > 1 ? `${silinen.length} bildirim silindi` : hep ? 'Bütün tekrarları silindi' : bittiMi(x, an) ? 'Listeden silindi' : x.tekrar ? `${gunAy(x.gun)} günü gitmeyecek, öbür günler sürüyor` : 'Silindi', false, { ad: 'Geri al', yap: async () => {
+    const l = silinen.reverse(); silinen = [];
+    try { for (const g of l) await sirayla(g); bildir('Geri alındı'); } catch { /* hata gösterildi */ }
+    sonra();
+  } });
+}
+// Tekrarlayan bildirimin gitmemiş günü kaydırılınca: yalnız o gün mü, hepsi mi
+function hangisi(x, an, yap) {
+  modal(`<h2>Hangisi silinsin?</h2><p class="soluk" style="margin:3px 0 0">${esc(program(x.id)?.ad || x.metin)}. ${tekrarYaz(x.tekrar, x.gun)}, saat ${nokta(x.saat)}.</p>
+    <div class="dugmeler"><button type="button" class="btn" data-hep="">Yalnız ${gunYaz(x.gun, an)}</button><button type="button" class="btn tehlike" data-hep="1">Hepsi</button><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => {
+    $$('[data-hep]', m).forEach((b) => (b.onclick = () => { kapat(); yap(!!b.dataset.hep); }));
+  });
+}
+
 // ------------------------------------------------------------------ liste
 const NEDEN = (k) => (!k ? 'Zamanlayıcı o saatte çalışmadı' : k.e === 'yok' ? 'Kayıtlı telefon yoktu' : k.e === 'yarim' ? 'Gönderme yarıda kaldı' : `Telefonun bildirim servisi kabul etmedi${k.e ? ` (${k.e.slice(0, 60)})` : ''}`);
 function hal(x, an) {
@@ -75,7 +115,7 @@ function bildirimler(an, ufuk) {
 function satir(x, an) {
   const h = hal(x, an), oz = x.tur === 'ozel', alt = oz ? (x.kaynak === 'sohbet' ? 'Barbossa sohbetinden' : 'Senin eklediğin') : x.metin.replace(/\n+/g, ' · ');
   const sag = h.d === 'gitti' ? `<span class="rozet tamam">${ikon('tamam', 13)}Gitti</span>` : h.d === 'sirada' ? `<span class="soluk">${h.y || (x.degisti ? 'Yalnız bu gün' : tekrarYaz(x.tekrar, x.gun))}</span>` : `<span class="rozet uyari">${h.y}</span>`;
-  return `<button type="button" class="kalem bil${oz ? ' ozel' : ''}" data-bil="${x.gun}|${esc(x.id)}"><span class="bil-saat">${nokta(x.saat)}</span><span class="esnek"><span class="ad">${esc(oz ? x.metin : x.baslik)}</span><span class="soluk">${esc(alt)}</span></span>${sag}</button>`;
+  return `<div class="kaydir"><button type="button" class="kaydir-dugme" tabindex="-1" aria-hidden="true"><span>${ikon('cop', 16)}Sil</span></button><button type="button" class="kalem bil${oz ? ' ozel' : ''}" data-bil="${x.gun}|${esc(x.id)}"><span class="bil-saat">${nokta(x.saat)}</span><span class="esnek"><span class="ad">${esc(oz ? x.metin : x.baslik)}</span><span class="soluk">${esc(alt)}</span></span>${sag}</button></div>`;
 }
 
 // ------------------------------------------------------------------ sayfa
@@ -89,10 +129,11 @@ export async function gorWebPush() {
   baslik('Web Push', { geri: false, alt: genisYazi('Telefonuna giden bütün bildirimler, tarih ve saat sırasıyla.'), eylem: `<button type="button" class="btn" id="bil-ekle">${ikon('arti', 17)}Bildirim ekle</button>` });
   const [, c] = await Promise.all([yukle(), sb.from('push_abonelikleri').select('endpoint'), gidenOku()]);
   if (!gecerli()) return;
-  const yenile = () => gorWebPush(), cihaz = c.error ? null : c.data.map((x) => cihazAdi(x.endpoint));
+  const yenile = () => (gecerli() ? gorWebPush() : null), cihaz = c.error ? null : c.data.map((x) => cihazAdi(x.endpoint));
   $('#bil-ekle').onclick = () => bildirimFormu({}, yenile);
   const ciz = () => {
-    const an = istanbul(), hepsi = bildirimler(an, S.ufuk), sec = (x) => !S.suz || x.tur === S.suz;
+    if (!gecerli()) return;
+    const an = istanbul(), hepsi = bildirimler(an, S.ufuk).filter((x) => !siliniyor.has(`${x.gun}|${x.id}`)), sec = (x) => !S.suz || x.tur === S.suz;
     // Önceki günler kapalıyken de gitmemiş olan kendi bildirimleri görünür
     const eski = hepsi.filter((x) => x.gun < an.gun && sec(x)), l = hepsi.filter((x) => sec(x) && (x.gun >= an.gun || S.onceki || (x.tur === 'ozel' && !x.kayit?.n && x.kayit?.k !== 'simdi'))), gizlenen = eski.filter((x) => !l.includes(x)).length;
     const gunler = [...new Set(l.map((x) => x.gun))], ek = hepsi.filter((x) => x.tur === 'ozel' && x.gun >= an.gun), silinen = silinenler(an);
@@ -104,27 +145,36 @@ export async function gorWebPush() {
       ${gunler.map((g) => `<section class="bolum"><h2>${g === an.gun ? 'Bugün, ' : g === gunEkle(an.gun, 1) ? 'Yarın, ' : ''}${tamGun(g)}</h2><div class="liste">${l.filter((x) => x.gun === g).map((x) => satir(x, an)).join('')}</div></section>`).join('') || `<div class="bos">${S.suz === 'ozel' ? 'Eklediğin bildirim yok. Yukarıdaki artı düğmesiyle ekleyebilirsin.' : 'Önümüzdeki günlerde bu türden bir bildirim yok.'}</div>`}
       ${S.ufuk < 60 && (S.suz !== 'ozel' || ek.some((x) => x.tekrar)) ? '<div class="dugmeler"><button type="button" class="btn ikincil" id="bil-ileri">Sonraki iki haftayı da göster</button></div>' : ''}
       ${silinen.length ? `<section class="bolum"><h2>Sildiklerin</h2><div class="liste">${silinen.map((x, i) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">${esc(x.ad)}</span><span class="soluk" style="display:block">${esc(x.alt)}</span></span><button type="button" class="btn kucuk ikincil" data-geri="${i}">Geri al</button></div>`).join('')}</div></section>` : ''}
-      <p class="soluk" style="margin:12px 0 0">Zamanlayıcı her dakika bakar, bildirim seçtiğin dakikada gider.${cihaz?.length ? ` Kayıtlı: ${esc(veBagla([...new Set(cihaz)].map((a) => { const n = cihaz.filter((b) => b === a).length; return n > 1 ? `${n} ${a}` : a; })))}.` : ''} Gidenler 30 gün listede kalır.</p>`;
+      <p class="soluk" style="margin:12px 0 0">Zamanlayıcı her dakika bakar, bildirim seçtiğin dakikada gider.${cihaz?.length ? ` Kayıtlı: ${esc(veBagla([...new Set(cihaz)].map((a) => { const n = cihaz.filter((b) => b === a).length; return n > 1 ? `${n} ${a}` : a; })))}.` : ''} Gidenler 30 gün listede kalır.${dokunmatik ? ' Silmek için kartı sola çek.' : ''}</p>`;
     $('#bil-ac')?.addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; try { await bildirimAc(); } finally { b.disabled = false; if (gecerli()) yenile(); } });
     $$('[data-bsuz]').forEach((b) => (b.onclick = () => { S.suz = b.dataset.bsuz; ciz(); }));
     $('#bil-onceki')?.addEventListener('click', () => { S.onceki = !S.onceki; ciz(); });
     $('#bil-ileri')?.addEventListener('click', () => { S.ufuk += 14; ciz(); });
-    $$('[data-bil]').forEach((b) => (b.onclick = () => { const [g, id] = b.dataset.bil.split('|'); pencere(l.find((x) => x.gun === g && x.id === id), an, yenile); }));
+    $$('[data-bil]').forEach((b) => {
+      const [g, id] = b.dataset.bil.split('|'), x = l.find((y) => y.gun === g && y.id === id), k = b.parentElement;
+      b.onclick = () => pencere(x, an, yenile);
+      const cikar = async (hep) => {
+        const cikti = kaydirCikar(k);
+        try { await sil(x, hep, yenile); await cikti; } catch { /* hata gösterildi, kart yerine döner */ }
+        kaydirmaBitince(ciz);
+      };
+      kaydirBagla(k, () => { if (x.tekrar && !bittiMi(x, istanbul())) { kaydirKapat(k); hangisi(x, istanbul(), cikar); } else cikar(false); });
+    });
     $$('[data-geri]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await silinen[b.dataset.geri].geri(); bildir('Geri alındı'); yenile(); } catch { b.disabled = false; } }));
   };
-  ciz();
+  kaydirmaBitince(ciz);
   // Sayfa açıkken gönderilenler kendiliğinden işaretlenir
   clearInterval(izleyen);
   izleyen = setInterval(async () => {
     if (!gecerli()) { clearInterval(izleyen); return; }
-    if (document.hidden || $('.modal-arka')) return;
-    const [r, degisti] = await Promise.all([sb.from('nakit_ayarlar').select('*').or(`anahtar.eq.bildirim_son,anahtar.like."${ON}*"`), gidenOku()]);
-    if (r.error || !gecerli() || $('.modal-arka')) return;
+    if (document.hidden || $('.modal-arka') || siliniyor.size) return;
+    const yazma = gezinti.yazma, [r, degisti] = await Promise.all([sb.from('nakit_ayarlar').select('*').or(`anahtar.eq.bildirim_son,anahtar.like."${ON}*"`), gidenOku()]);
+    if (r.error || !gecerli() || $('.modal-arka') || yazma !== gezinti.yazma) return; // o arada bir şey silindiyse okunan eskidir, bir dakika sonra yeniden bakılır
     // Sohbetin az önce eklediği ya da sildiği de listeye yansır
     const yeni = new Set(r.data.map((x) => x.anahtar)), giden = Object.keys(V.ayar).filter((k) => k.startsWith(ON) && !yeni.has(k)), fark = giden.length || r.data.some((x) => x.anahtar !== 'bildirim_son' && ayar(x.anahtar) !== x.deger);
     giden.forEach((k) => delete V.ayar[k]);
     r.data.forEach((x) => (V.ayar[x.anahtar] = x));
-    if (degisti || fark) ciz();
+    if (degisti || fark) kaydirmaBitince(ciz);
   }, 60000);
 }
 // Kapatılan program bildirimleri ve henüz vakti gelmemiş, tek gün için silinenler
@@ -137,7 +187,7 @@ function silinenler(an) {
 // ------------------------------------------------------------------ tek bildirim
 function pencere(x, an, yenile) {
   if (!x) return;
-  const h = hal(x, an), p = program(x.id), kart = p ? null : kartlar().find((k) => k.id === x.id), seri = p ? ayar(p.ayar) !== 'yok' : !!kart, tekrarli = !!x.tekrar, bitti = h.d === 'gitti' || x.gun < an.gun;
+  const h = hal(x, an), p = program(x.id), kart = p ? null : kartlar().find((k) => k.id === x.id), seri = p ? ayar(p.ayar) !== 'yok' : !!kart, tekrarli = !!x.tekrar, bitti = bittiMi(x, an);
   const icinde = x.tur === 'hatirlatma' && !bitti && !x.degisti ? gunKalemleri(x.gun) : [];
   const durum = h.d === 'gitti' ? `<b class="arti">Gitti</b>, saat ${nokta(x.kayit.z)}, ${x.kayit.n} cihaza` : h.d === 'gitmedi' ? `<b class="gec">Gitmedi.</b> ${esc(NEDEN(x.kayit))}.` : h.d === 'bekler' ? `<b class="gec">Henüz gitmedi.</b> ${x.kayit ? `${esc(NEDEN(x.kayit))}. ` : ''}15 dakikada bir yeniden deneniyor.` : '';
   modal(`<h2>${esc(p ? p.ad : x.kaynak === 'sohbet' ? 'Barbossa sohbetinden gelen bildirim' : 'Senin eklediğin bildirim')}</h2><p class="soluk" style="margin:3px 0 0">${tamGun(x.gun)}, saat ${nokta(x.saat)} · ${tekrarYaz(x.tekrar, x.gun)}${x.degisti ? ' · yalnız bu gün değiştirildi' : ''}</p>
@@ -147,12 +197,11 @@ function pencere(x, an, yenile) {
     <div class="dugmeler">${seri && (tekrarli || h.d !== 'gitti') ? '<button type="button" class="btn" data-is="duz" data-kapat>Düzenle</button>' : ''}${kart && !tekrarli && h.d === 'gitti' ? '<button type="button" class="btn" data-is="yeni" data-kapat>Yeniden kur</button>' : ''}
       <button type="button" class="btn ikincil" data-is="gun">${bitti ? 'Listeden sil' : tekrarli ? 'Yalnız bu günü sil' : 'Sil'}</button>${x.degisti && !bitti ? '<button type="button" class="btn ikincil" data-is="geri">Değişikliği geri al</button>' : ''}${tekrarli && seri ? '<button type="button" class="btn tehlike" data-is="hep">Hepsini sil</button>' : ''}<button type="button" class="btn ikincil" data-kapat>Kapat</button></div>`, (m, kapat) => {
     const yap = { duz: () => (p ? programFormu(p, x, an, bitti, yenile) : bildirimFormu(kart, yenile, tekrarli && !bitti ? x : null)), yeni: () => bildirimFormu({ mesaj: x.metin }, yenile),
-      gun: async () => { if (kart && !tekrarli) await kayitSil(kart._k); if (!kart || tekrarli || kayitVar(x.gun, x.id)) await istisnaYaz(x.gun, x.id, 0); bildir(bitti || !tekrarli ? 'Silindi' : `${gunAy(x.gun)} günü gitmeyecek, öbür günler sürüyor`); },
+      gun: () => sil(x, false, yenile),
       geri: async () => { await istisnaYaz(x.gun, x.id, undefined); bildir('Her günkü hâline döndü'); },
       hep: async () => {
         if (!confirm(p ? `"${p.ad}" her gün için kapatılsın mı? Aynı sayfadaki Sildiklerin bölümünden yeniden açabilirsin.` : 'Bu bildirim bütün tekrarlarıyla silinsin mi? Değişiklik geçmişinden geri alabilirsin.')) return false;
-        if (p) await ayarYaz(p.ayar, 'yok'); else await kayitSil(kart._k);
-        bildir('Silindi');
+        await sil(x, true, yenile);
       } };
     $$('[data-is]', m).forEach((b) => (b.onclick = async () => {
       if (b.hasAttribute('data-kapat')) { yap[b.dataset.is](); return; }
