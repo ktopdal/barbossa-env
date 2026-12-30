@@ -12,8 +12,8 @@ export const dakika = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 const para = (n, d) => `${n.toLocaleString('tr-TR', Number.isInteger(n) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${{ TRY: 'TL', EUR: '€', USD: '$' }[d] ?? d}`;
 // Türkiye saatiyle o an: { gun: '2026-12-30', saat: '09:00' }
 export function istanbul(an = Date.now()) {
-  const p = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul', dateStyle: 'short', timeStyle: 'short' }).format(new Date(an));
-  return { gun: p.slice(0, 10), saat: p.slice(11, 16) };
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(an)).map((x) => [x.type, x.value]));
+  return { gun: `${p.year}-${p.month}-${p.day}`, saat: `${p.hour}:${p.minute}` };
 }
 
 // Programın kendiliğinden eklediği bildirimler. Saati nakit_ayarlar'da 'ayar' adıyla durur; yazılmadıysa 'saat', 'yok' yazılıysa kapalıdır
