@@ -1,16 +1,18 @@
 // Günlük işler: döviz kurları ve telefon bildirimleri.
-// Zamanlayıcı (0003_zamanlayici.sql) 15 dakikada bir çağırır; hangi işin vakti geldiğine burası bakar.
-//   sabah ve gün ortası  ING'nin alış kuru kaydedilir ve telefona gider; sabah ayrıca günü yaklaşan ödeme ve alacaklar
+// Zamanlayıcı (0003_zamanlayici.sql, 0004_zamanlayici_24_saat.sql) günün her saatinde 15 dakikada bir çağırır; hangi işin vakti geldiğine burası bakar.
+//   bildirimler          Vakti gelen her şey gider: ödeme ve alacak hatırlatması, sabah ve öğle kuru, Web Push sayfasından eklenenler (plan: bildirim-plan.js)
+//   sabah ve gün ortası  ING'nin alış kuru kaydedilir (bildirimi kapalı olsa da)
 //   15.30'dan sonra      Merkez Bankası'nın günlük kuru kaydedilir, atlanan gün varsa tamamlanır
 // Programdan (yönetici oturumuyla): { is: 'deneme', endpoint } o telefona hemen bildirim, { is: 'kur' } şu anki kur.
-// Kayıtlar nakit_ayarlar tablosunda: kur_ing, kur_tcmb, bildirim_son (hangi gün ne gitti), bildirim_kuyrugu (programın yazdığı hatırlatma listesi)
+// Kayıtlar nakit_ayarlar tablosunda. Burası yazar: kur_ing, kur_tcmb, bildirim_kaydi (hangi gün ne gitti), bildirim_son (son çalışma, hata).
+// Program yazar: bildirim_kuyrugu (hatırlatma listesi), bildirim:… (eklenen bildirimler), bildirim_istisna (tek günlük değişiklikler), bildirim_sabah / _ogle / _hatirlatma (saatler)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { dakika, gunAy, gunEkle, GUNLER, gunPlani, haftaGunu, hatirlatmaBildirimi, istanbul, PROGRAM, sure } from './bildirim-plan.js';
 
 const ING = Deno.env.get('ING_ADRES') ?? 'https://www.ing.com.tr/ProxyManagement/SiteManagerService_Script.aspx/GetCurrencyRates';
 const TCMB = Deno.env.get('TCMB_ADRES') ?? 'https://www.tcmb.gov.tr/kurlar/';
 const KIMLIK = 'Mozilla/5.0 (compatible; barbossa-erp/1.0; +https://env.barbossa.com.tr)';
-const VAKIT: [Dilim, string, string][] = [['s', 'bildirim_sabah', '09:00'], ['o', 'bildirim_ogle', '12:30']];
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -21,9 +23,10 @@ type Dilim = 's' | 'o';
 type IngKuru = [number, number, number, number, number, number, string];
 type IngKart = Record<string, Partial<Record<Dilim, IngKuru>>>;
 type TcmbKart = Record<string, { EUR: number; USD: number }>;
-type Son = { s?: string; o?: string; h?: string; yok?: string[]; hata?: string };
-type Kalem = { a: string; n: number; d: string; v: string; g?: 1; s?: 1; o: number; e?: string };
-type Kuyruk = { l?: Kalem[]; b?: { a: string; g: string }[] };
+type Son = { c?: string; yok?: string[]; hata?: string }; // c son çalışma, yok Merkez Bankası'nın kur yayımlamadığı günler
+// z gittiği (denendiği) saat, v planlanan saat, b başlık, m yazı, n kaç cihaza gitti, e gitmediyse nedeni ('yok': kayıtlı telefon yok)
+type Kayit = Record<string, Record<string, { z: string; v: string; b: string; m: string; n: number; e?: string }>>;
+type Kart = { id: string; mesaj: string; gun: string; saat: string; tekrar?: string };
 type Abone = { id: number; endpoint: string; p256dh: string; auth: string };
 type Bildirim = { baslik: string; metin: string; grup: string; url: string; sayi?: number };
 
@@ -31,23 +34,12 @@ const yanit = (veri: unknown, durum = 200) => new Response(JSON.stringify(veri),
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
 // ------------------------------------------------------------------ gün ve yazım
-const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-const GUNLER = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-function istanbul() { // { gun: '2026-12-30', saat: '09:00' }
-  const p = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul', dateStyle: 'short', timeStyle: 'short' }).format(new Date(Deno.env.get('SIMDI') ?? Date.now()));
-  return { gun: p.slice(0, 10), saat: p.slice(11, 16) };
-}
-const gunEkle = (g: string, n: number) => new Date(Date.parse(g + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const farkGun = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-const haftaGunu = (g: string) => new Date(g + 'T00:00:00Z').getUTCDay();
 const haftaSonu = (g: string) => [0, 6].includes(haftaGunu(g));
-const gunAy = (g: string) => `${Number(g.slice(8))} ${AYLAR[Number(g.slice(5, 7)) - 1]}`;
-const dakika = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 const f2 = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const farkYaz = (n: number) => (Math.abs(n) < 0.005 ? 'aynı' : `${n > 0 ? '+' : '−'}${f2(Math.abs(n))}`);
-const para = (n: number, d: string) => `${n.toLocaleString('tr-TR', Number.isInteger(n) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${({ TRY: 'TL', EUR: '€', USD: '$' } as Record<string, string>)[d] ?? d}`;
 // Banka gece, hafta sonu ve tatilde alış ile satışın arasını açar (gündüz yüzde 2-3, kapalıyken 4-5): o kurlar karşılaştırmaya girmez
 const gunduz = (r?: IngKuru) => !!r && (r[1] - r[0]) / r[0] < 0.033;
+const simdi = () => new Date(Deno.env.get('SIMDI') ?? Date.now()).getTime();
 const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------------ kurlar
@@ -88,22 +80,7 @@ function kurBildirimi(gun: string, dilim: Dilim | '', r: IngKuru | null, ing: In
   if (mb) satir.push(mb);
   return { baslik: r ? `ING alış: € ${f2(r[0])}, $ ${f2(r[3])}` : 'Günün kuru', metin: satir.join('\n'), grup: 'kur', url: './#/nakit/kur' };
 }
-function hatirlatmaBildirimi(q: Kuyruk, gun: string): Bildirim | null {
-  const l = (q.l ?? []).filter((x) => x.o >= 0 && !(x.e && x.e > gun) && gunEkle(x.v, -x.o) <= gun).map((x) => ({ ...x, k: farkGun(gun, x.v) })).sort((a, b) => a.v.localeCompare(b.v)), oz = (q.b ?? []).filter((x) => x.g <= gun);
-  if (!l.length && !oz.length) return null;
-  const adlar = (x: Kalem[]) => x.map((y) => `${y.a}${y.s ? ' (senet)' : ''} ${para(y.n, y.d)}`).join(', ');
-  const gunAdi = (g: string) => (g === gun ? 'Bugün' : g === gunEkle(gun, 1) ? 'Yarın' : gunAy(g));
-  const topla = (x: Kalem[]) => ['TRY', 'EUR', 'USD'].map((d) => [x.filter((y) => y.d === d).reduce((t, y) => t + y.n, 0), d] as [number, string]).filter(([n]) => n).map(([n, d]) => para(Math.round(n * 100) / 100, d)).join(' + ');
-  const ileri = l.filter((x) => x.k >= 0), gec = l.filter((x) => x.k < 0), satir: string[] = [];
-  const ekle = (ad: string, x: Kalem[]) => { if (x.length) satir.push(`${ad}: ${adlar(x)}`); };
-  ekle('Geciken ödeme', gec.filter((x) => !x.g));
-  for (const g of [...new Set(ileri.map((x) => x.v))]) { const x = ileri.filter((y) => y.v === g); ekle(`${gunAdi(g)} ödenecek`, x.filter((y) => !y.g)); ekle(`${gunAdi(g)} gelecek`, x.filter((y) => y.g)); }
-  ekle('Geciken alacak', gec.filter((x) => x.g));
-  if (oz.length) satir.push(`Müşteri özeti gidecek: ${oz.map((x) => x.a).join(', ')}`);
-  const od = ileri.find((x) => !x.g), al = ileri.find((x) => x.g), gecOd = gec.filter((x) => !x.g);
-  const baslik = od ? `${gunAdi(od.v)} ${topla(ileri.filter((x) => !x.g && x.v === od.v))} ödenecek` : gecOd.length ? `${topla(gecOd)} ödeme gecikti` : al ? `${gunAdi(al.v)} ${topla(ileri.filter((x) => x.g && x.v === al.v))} gelecek` : gec.length ? `${topla(gec)} alacak gecikti` : 'Müşteriye özet günü geldi';
-  return { baslik, metin: satir.join('\n').slice(0, 900), grup: 'hatirlatma', url: './#/hatirlatma', sayi: l.length + oz.length };
-}
+const hatirlatma = (x: { baslik: string; metin: string; sayi: number }): Bildirim => ({ baslik: x.baslik, metin: x.metin, sayi: x.sayi, grup: 'hatirlatma', url: './#/hatirlatma' });
 
 // ------------------------------------------------------------------ gönderme
 async function gonder(kime: Abone[], v: Bildirim, saat: number) {
@@ -132,13 +109,15 @@ async function yoneticiTelefonlari(): Promise<Abone[]> {
 }
 
 // ------------------------------------------------------------------ kayıt
-const KARTLAR = ['kur_ing', 'kur_tcmb', 'bildirim_son', 'bildirim_kuyrugu', 'bildirim_sabah', 'bildirim_ogle'];
+const KARTLAR = ['kur_ing', 'kur_tcmb', 'bildirim_son', 'bildirim_kaydi', 'bildirim_kuyrugu', 'bildirim_istisna', ...PROGRAM.map((p) => p.ayar)];
 async function oku() {
-  const { data, error } = await db.from('nakit_ayarlar').select('anahtar, deger').in('anahtar', KARTLAR);
-  if (error) throw new Error(error.message);
-  const ham: Record<string, string | null> = Object.fromEntries((data ?? []).map((x) => [x.anahtar, x.deger]));
-  const kart = <T>(k: string) => { try { return JSON.parse(ham[k] || '{}') as T; } catch { return {} as T; } };
-  return { ham, ing: kart<IngKart>('kur_ing'), tcmb: kart<TcmbKart>('kur_tcmb'), son: kart<Son>('bildirim_son'), kuyruk: kart<Kuyruk>('bildirim_kuyrugu') };
+  const [a, k] = await Promise.all([db.from('nakit_ayarlar').select('anahtar, deger').in('anahtar', KARTLAR), db.from('nakit_ayarlar').select('anahtar, deger').like('anahtar', 'bildirim:%')]);
+  if (a.error || k.error) throw new Error((a.error ?? k.error)!.message);
+  const ham: Record<string, string | null> = Object.fromEntries(a.data.map((x) => [x.anahtar, x.deger]));
+  const coz = <T>(m: string | null) => { try { return JSON.parse(m || '{}') as T; } catch { return {} as T; } };
+  const kartlar = k.data.map((x) => ({ ...coz<Kart>(x.deger), id: x.anahtar.slice('bildirim:'.length) }));
+  return { ing: coz<IngKart>(ham.kur_ing), tcmb: coz<TcmbKart>(ham.kur_tcmb), son: coz<Son>(ham.bildirim_son), kayit: coz<Kayit>(ham.bildirim_kaydi),
+    plan: { ayar: (x: string) => ham[x], kuyruk: coz<Record<string, unknown>>(ham.bildirim_kuyrugu), istisna: coz<Record<string, unknown>>(ham.bildirim_istisna), kartlar } };
 }
 async function yaz(anahtar: string, deger: unknown) {
   const { error } = await db.from('nakit_ayarlar').upsert({ anahtar, deger: JSON.stringify(deger), aciklama: '' });
@@ -147,8 +126,8 @@ async function yaz(anahtar: string, deger: unknown) {
 
 // ------------------------------------------------------------------ zamanı gelen işler
 async function zamanli() {
-  const { gun, saat } = istanbul(), { ham, ing, tcmb, son, kuyruk } = await oku(), yapilan: string[] = [], sonHam = JSON.stringify(son);
-  delete son.hata;
+  const { gun, saat } = istanbul(simdi() + 30000); // iki saat arasındaki küçük fark bir turu kaçırtmasın
+  const { ing, tcmb, son: eski, kayit, plan } = await oku(), yapilan: string[] = [], son: Son = { c: `${gun} ${saat}`, ...(eski.yok ? { yok: eski.yok } : {}) };
   const hataNotu = (e: unknown) => { son.hata = `${gun} ${saat} ${String((e as Error)?.message ?? e).slice(0, 200)}`; console.error(e); };
 
   try {
@@ -163,31 +142,43 @@ async function zamanli() {
     if (son.yok) son.yok = son.yok.filter((g) => g >= gunEkle(gun, -10));
   } catch (e) { hataNotu(e); }
 
-  const yolla = async (ad: string, v: Bildirim, sure: number) => { const x = await gonder(await yoneticiTelefonlari(), v, sure); yapilan.push(`${ad} ${x.giden}`); if (x.hata.length) hataNotu(`Bildirim gitmedi: ${x.hata[0]}`); };
-  for (const [dilim, ayar, varsayilan] of VAKIT) {
-    const vakit = ham[ayar] || varsayilan, gec = /^\d\d:\d\d$/.test(vakit) ? dakika(saat) - dakika(vakit) : -1; // 'yok' yazılıysa gönderilmez
-    if (gec < 0 || gec > 180) continue;
+  // Dün gece yarısına yakın olanlar ile dün gidemeyen bir kezlikler bugünkü turlarda gider
+  const gunler = [gunEkle(gun, -1), gun].map((g) => ({ g, gece: g === gun ? 0 : 1440, l: gunPlani(g, plan) }));
+  const gecikme = (vakit: string, gece: number) => dakika(saat) + gece - dakika(vakit);
+
+  // Kur çizelgesi: bildirimi kapatılmış ya da o gün için silinmiş olsa da dolar
+  for (const { g, gece, l } of gunler) for (const p of PROGRAM) {
+    if (p.tur !== 'kur') continue;
+    const dilim = p.id as Dilim, gec = gecikme(l.find((x) => x.id === dilim)?.saat ?? p.saat, gece);
+    if (gec < 0 || gec > 180 || ing[g]?.[dilim]) continue;
     try {
-      if (dilim === 's' && son.h !== gun) {
-        const v = hatirlatmaBildirimi(kuyruk, gun);
-        if (v) await yolla('hatırlatma', v, 12);
-        son.h = gun;
-        await yaz('bildirim_son', son); // sonraki adım aksarsa aynı bildirim yeniden gitmesin
-      }
-      if (son[dilim] !== gun) {
-        const r = await ingKuru(gun, saat);
-        if (r) {
-          ing[gun] = { ...ing[gun], [dilim]: r };
-          await yaz('kur_ing', Object.fromEntries(Object.entries(ing).filter(([g]) => g > gunEkle(gun, -62)).sort(([a], [b]) => a.localeCompare(b))));
-        } else hataNotu('ING kuru alınamadı');
-        if (r || gec >= 45) { // banka cevap vermezse 45 dakika yeniden denenir
-          son[dilim] = gun;
-          await yolla('kur', kurBildirimi(gun, dilim, r, ing, tcmb), 4);
-        }
-      }
+      const r = await ingKuru(gun, saat);
+      if (!r) { hataNotu('ING kuru alınamadı'); continue; }
+      ing[g] = { ...ing[g], [dilim]: r };
+      await yaz('kur_ing', Object.fromEntries(Object.entries(ing).filter(([x]) => x > gunEkle(gun, -62)).sort(([a], [b]) => a.localeCompare(b))));
     } catch (e) { hataNotu(e); }
   }
-  if (JSON.stringify(son) !== sonHam) await yaz('bildirim_son', son);
+
+  let telefonlar: Abone[] | undefined;
+  for (const { g, gece, l } of gunler) for (const x of l) {
+    const gec = gecikme(x.saat, gece), r = x.tur === 'kur' ? ing[g]?.[x.id as Dilim] ?? null : null;
+    if (x.silindi || gec < 0 || gec > sure(x) || kayit[g]?.[x.id]?.n) continue; // vakti gelmedi, geçti ya da gitti
+    if (x.tur === 'kur' && !r && gec < 45) continue; // banka cevap vermezse 45 dakika beklenir
+    const v: Bildirim = x.tur === 'kur' ? kurBildirimi(g, x.id as Dilim, r, ing, tcmb) : x.tur === 'hatirlatma' ? hatirlatma(x) : { baslik: x.baslik, metin: x.metin, grup: x.id, url: './#/app/bildirim' };
+    try {
+      telefonlar ??= await yoneticiTelefonlari();
+      const s = await gonder(telefonlar, v, x.tur === 'kur' ? 4 : x.tur === 'hatirlatma' ? 12 : 48);
+      (kayit[g] ??= {})[x.id] = { z: saat, v: x.saat, b: v.baslik, m: v.metin.slice(0, 600), n: s.giden, ...(s.giden ? {} : { e: s.hata[0] ?? 'yok' }) };
+      await yaz('bildirim_kaydi', Object.fromEntries(Object.entries(kayit).filter(([y]) => y >= gunEkle(gun, -30)).sort(([a], [b]) => a.localeCompare(b)))); // hemen yazılır: sonraki adım aksarsa aynı bildirim yeniden gitmesin
+      yapilan.push(`${x.id} ${s.giden}`);
+      if (s.hata.length) hataNotu(`Bildirim gitmedi: ${s.hata[0]}`);
+    } catch (e) { hataNotu(e); }
+  }
+
+  // Bir kezlik eski bildirimler 30 gün sonra listeden düşer
+  const biten = plan.kartlar.filter((k) => !k.tekrar && k.gun < gunEkle(gun, -30)).map((k) => `bildirim:${k.id}`);
+  if (biten.length) { const { error } = await db.from('nakit_ayarlar').delete().in('anahtar', biten); if (error) hataNotu(error); }
+  await yaz('bildirim_son', son);
   return { gun, saat, yapilan, hata: son.hata };
 }
 
@@ -202,14 +193,14 @@ Deno.serve(async (req) => {
     const { data: ben } = await db.from('profiller').select('rol, kilitli').eq('id', u.user.id).single();
     if (ben?.rol !== 'yonetici' || ben.kilitli) return yanit({ hata: 'Yetki yok' }, 403);
 
-    const { gun, saat } = istanbul();
+    const { gun, saat } = istanbul(simdi());
     if (g.is === 'kur') return yanit({ gun, ing: await ingKuru(gun, saat) });
     if (g.is === 'deneme') {
       const { data: kime } = await db.from('push_abonelikleri').select('*').eq('kullanici_id', u.user.id).eq('endpoint', String(g.endpoint ?? ''));
       if (!kime?.length) return yanit({ hata: 'Bu cihazın kaydı bulunamadı' }, 404);
-      const [{ ing, tcmb, kuyruk }, r] = await Promise.all([oku(), ingKuru(gun, saat)]), h = hatirlatmaBildirimi(kuyruk, gun);
+      const [{ ing, tcmb, plan }, r] = await Promise.all([oku(), ingKuru(gun, saat)]), h = hatirlatmaBildirimi(plan.kuyruk, gun);
       const s = await gonder(kime, kurBildirimi(gun, '', r, ing, tcmb), 1);
-      if (h && s.giden) await gonder(kime, h, 1);
+      if (h && s.giden) await gonder(kime, hatirlatma(h), 1);
       return yanit(s.giden ? s : { hata: `Telefonun bildirim servisi kabul etmedi: ${s.hata[0] ?? ''}` }, s.giden ? 200 : 502);
     }
     return yanit({ hata: 'Bilinmeyen istek' }, 400);
