@@ -8,7 +8,7 @@
 // Program yazar: bildirim_kuyrugu (hatırlatma listesi), bildirim:… (eklenen bildirimler), bildirim_istisna (tek günlük değişiklikler), bildirim_sabah / _ogle / _hatirlatma (saatler)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { alarm, jetonaBak } from './kapi.ts';
+import { alarm, type Hata, hataCoz, hataYaz, jetonaBak } from './kapi.ts';
 import { dakika, gunAy, gunEkle, GUNLER, gunPlani, haftaGunu, hatirlatmaBildirimi, istanbul, PROGRAM, sure } from './bildirim-plan.js';
 
 const ING = Deno.env.get('ING_ADRES') ?? 'https://www.ing.com.tr/ProxyManagement/SiteManagerService_Script.aspx/GetCurrencyRates';
@@ -82,18 +82,24 @@ function kurBildirimi(gun: string, dilim: Dilim | '', r: IngKuru | null, ing: In
 const hatirlatma = (x: { baslik: string; metin: string; sayi: number }): Bildirim => ({ baslik: x.baslik, metin: x.metin, sayi: x.sayi, grup: 'hatirlatma', url: './#/hatirlatma' });
 
 // ------------------------------------------------------------------ gönderme
+// Etiket (Topic): telefon kapalıyken biriken aynı konulu bildirimlerden yalnız sonuncusu gelir. Apple bunu ancak çözülebilir base64url ise kabul ediyor
+// (17 harflik bir numarayı "BadWebPushTopic" diye geri çevirdi), bu yüzden konu adının özeti yazılır: 24 bayt, tam 32 harf
+const etiket = async (grup: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(grup))).slice(0, 24))).replaceAll('+', '-').replaceAll('/', '_');
+const nedeni = (govde?: string, mesaj?: string) => { try { return String(JSON.parse(govde!).reason ?? govde); } catch { return String(govde || mesaj || 'bilinmiyor'); } };
 async function gonder(kime: Abone[], v: Bildirim, saat: number) {
   webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'mailto:bildirim@barbossa.com.tr', Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
   let giden = 0;
-  const hata: string[] = [];
+  const hata: Hata[] = [], topic = await etiket(v.grup);
+  const yolla = (a: Abone, ek: { topic?: string }) => webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(v), { TTL: saat * 3600, urgency: 'high', timeout: 15000, ...ek });
   await Promise.all(kime.map(async (a) => {
     try {
-      await webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(v), { TTL: saat * 3600, urgency: 'high', topic: v.grup, timeout: 15000 });
+      // Etiket isteğe bağlıdır; servis isteği biçiminden dolayı (400) geri çevirirse bildirim etiketsiz gider, kaybolmaz
+      await yolla(a, { topic }).catch((e: { statusCode?: number; body?: string }) => { if (e?.statusCode !== 400) throw e; console.error('etiketsiz yeniden', nedeni(e.body)); return yolla(a, {}); });
       giden++;
     } catch (e) {
       const x = e as { statusCode?: number; body?: string; message?: string };
       if (x.statusCode === 404 || x.statusCode === 410) await db.from('push_abonelikleri').delete().eq('id', a.id); // telefonda kapatılmış
-      hata.push(`${x.statusCode ?? ''} ${x.body || x.message || ''}`.trim().slice(0, 160));
+      hata.push({ kod: x.statusCode ?? 0, neden: nedeni(x.body, x.message).trim().slice(0, 140) });
     }
   }));
   if (hata.length) console.error('bildirim', hata);
@@ -118,7 +124,7 @@ async function birKez(gun: string, id: string, onceki: string | undefined, v: Bi
   if (r.error) throw new Error(r.error.message);
   const s = await gonder(await yoneticiTelefonlari(), v, ttl);
   for (let i = 1; ; i++) { // gittiği yazılamazsa sonraki tur yeniden gönderirdi, bu yüzden ısrar edilir
-    const { error } = await tablo().update({ deger: kayit(s.giden, s.giden ? undefined : s.hata[0] ?? 'yok'), aciklama: s.giden ? 'gitti' : damga }).eq('anahtar', anahtar);
+    const { error } = await tablo().update({ deger: kayit(s.giden, s.giden ? undefined : s.hata[0] ? hataYaz(s.hata[0]) : 'yok'), aciklama: s.giden ? 'gitti' : damga }).eq('anahtar', anahtar);
     if (!error) return s;
     if (i === 5) throw new Error(error.message);
     await bekle(i * 400);
@@ -166,7 +172,7 @@ async function zamanli() {
       const s = await birKez(g, x.id, giden[`${g}:${x.id}`], v, x.saat, saat, ttl);
       if (!s) return;
       yapilan.push(`${x.id} ${s.giden}`);
-      if (s.hata.length) hataNotu(`Bildirim gitmedi: ${s.hata[0]}`);
+      if (s.hata.length) hataNotu(`Bildirim gitmedi: ${hataYaz(s.hata[0])}`);
     } catch (e) { hataNotu(e); }
   };
 
@@ -230,9 +236,10 @@ Deno.serve(async (req) => {
         db, an: simdi(), telefonSayisi: async () => (await yoneticiTelefonlari()).length,
         gonder: async (gun, id, baslik, metin, vakit, saat, ek) => {
           const s = await birKez(gun, id, undefined, { baslik, metin, grup: id, url: './#/app/bildirim' }, vakit, saat, 48, ek);
-          if (s) return s.giden;
+          if (s) return { gitti: s.giden, hata: s.giden || s.hata.length ? s.hata : hataCoz('yok') };
           const { data } = await db.from('nakit_ayarlar').select('deger').eq('anahtar', `bildirim_giden:${gun}:${id}`).maybeSingle(); // aynı istek daha önce gelmiş
-          return JSON.parse(data?.deger || '{}').n ?? 0;
+          const y = JSON.parse(data?.deger || '{}');
+          return { gitti: y.n ?? 0, hata: hataCoz(y.e) };
         },
       });
       return yanit(cevap, durum);
@@ -251,7 +258,7 @@ Deno.serve(async (req) => {
       const [{ ing, tcmb, plan }, r] = await Promise.all([oku(), ingKuru(gun, saat)]), h = hatirlatmaBildirimi(plan.kuyruk, gun);
       const s = await gonder(kime, kurBildirimi(gun, '', r, ing, tcmb), 1);
       if (h && s.giden) await gonder(kime, hatirlatma(h), 1);
-      return yanit(s.giden ? s : { hata: `Telefonun bildirim servisi kabul etmedi: ${s.hata[0] ?? ''}` }, s.giden ? 200 : 502);
+      return yanit(s.giden ? s : { hata: `Telefonun bildirim servisi kabul etmedi: ${s.hata[0] ? hataYaz(s.hata[0]) : ''}` }, s.giden ? 200 : 502);
     }
     return yanit({ hata: 'Bilinmeyen istek' }, 400);
   } catch (e) {

@@ -4,6 +4,7 @@
 // İstekler (POST, x-github başlığında jeton):
 //   { is: 'alarm-ekle', mesaj, gun: '2026-12-31', saat: '16:30', tekrar: '' | 'gun' | 'hafta' } → { id, telefon }
 //   { is: 'alarm-sil', id } → { silindi }      { is: 'alarm-liste' } → { telefon, alarmlar }      { is: 'alarm-simdi', mesaj } → { gitti }
+// Gitmeyen bildirimin nedeni yanıtta da yazar: hata: [{ kod: 410, neden: 'Unregistered' }]. kod telefonun bildirim servisinin döndüğü koddur, 0 ise servise hiç gidilemedi
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'npm:jose@6.3.1';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { dakika, gunEkle, istanbul, sonrakiGun } from './bildirim-plan.js';
@@ -26,11 +27,16 @@ export async function jetonaBak(jeton: string | null): Promise<{ jeton?: JWTPayl
   }
 }
 
+export type Hata = { kod: number; neden: string };
+// Gönderme kaydında neden tek satır yazı olarak durur: '410 Unregistered', 'yok' (kayıtlı telefon yok), 'yarim' (gönderme bitmedi)
+export const hataYaz = (h: Hata) => `${h.kod || ''} ${h.neden}`.trim();
+export const hataCoz = (e?: string): Hata[] => (!e ? [] : [e === 'yok' ? { kod: 0, neden: 'Kayıtlı telefon yok' } : e === 'yarim' ? { kod: 0, neden: 'Gönderme bitmedi' } : { kod: Number(/^\d{3}(?= )/.exec(e)?.[0] ?? 0), neden: e.replace(/^\d{3} /, '') }]);
+
 type Kart = { id: string; mesaj: string; gun: string; saat: string; tekrar?: string };
 type Satir = { anahtar: string; deger: string; aciklama: string };
 export type Araclar = {
   db: SupabaseClient; an: number; telefonSayisi: () => Promise<number>;
-  gonder: (gun: string, id: string, baslik: string, mesaj: string, vakit: string, saat: string, ek: Record<string, unknown>) => Promise<number>; // kaç cihaza gitti
+  gonder: (gun: string, id: string, baslik: string, mesaj: string, vakit: string, saat: string, ek: Record<string, unknown>) => Promise<{ gitti: number; hata: Hata[] }>; // gitti: kaç cihaza
 };
 
 // Aynı jetonla yinelenen aynı istek aynı numarayı alır: bağlantı koptuğu için yeniden gönderilen istek ikinci bir alarm açmaz
@@ -49,13 +55,19 @@ export async function alarm(g: Record<string, unknown>, jeton: JWTPayload, { db,
   const yazi = (x: unknown) => (typeof x === 'string' ? x.trim() : ''), mesaj = yazi(g.mesaj);
   if ((g.is === 'alarm-ekle' || g.is === 'alarm-simdi') && (!mesaj || mesaj.length > 500)) return yok('mesaj 1 ile 500 karakter arasında olmalı');
 
-  if (g.is === 'alarm-simdi') return [{ gitti: await gonder(bugun, await numara(jeton.jti, g.is, mesaj), 'Barbossa', mesaj, simdi, simdi, { k: 'simdi' }) }];
+  const sonuc = ({ gitti, hata }: { gitti: number; hata: Hata[] }) => (hata.length ? { gitti, hata } : { gitti });
+  if (g.is === 'alarm-simdi') return [sonuc(await gonder(bugun, await numara(jeton.jti, g.is, mesaj), 'Barbossa', mesaj, simdi, simdi, { k: 'simdi' }))];
 
   if (g.is === 'alarm-liste') {
     const giden = kontrol(await tablo().select('anahtar, aciklama').like('anahtar', 'bildirim_giden:%'))!, bak = new Map(giden.map((x) => [x.anahtar.slice('bildirim_giden:'.length), x.aciklama]));
     const durum = (k: Kart) => (k.tekrar ? 'sirada' : bak.get(`${k.gun}:${k.id}`) === 'gitti' ? 'gitti' : k.gun > bugun || (k.gun === bugun && k.saat >= simdi) ? 'sirada' : 'gitmedi');
     const l = (await kartlar()).sort((a, b) => `${a.gun} ${a.saat}`.localeCompare(`${b.gun} ${b.saat}`));
-    return [{ telefon: await telefonSayisi(), alarmlar: l.map((k) => ({ id: k.id, mesaj: k.mesaj, gun: k.gun, saat: k.saat, tekrar: k.tekrar || '', durum: durum(k) })) }];
+    // Son gönderimi başarısız olan alarmların nedeni; yalnız bu alarmların kaydı okunur
+    const son = new Map<string, string>();
+    for (const a of bak.keys()) { const id = a.split(':')[1]; if ((son.get(id) ?? '') < a) son.set(id, a); }
+    const gitmeyen = l.map((k) => son.get(k.id)).filter((a): a is string => !!a && bak.get(a) !== 'gitti').slice(0, 50);
+    const neden = new Map(gitmeyen.length ? kontrol(await tablo().select('anahtar, deger').in('anahtar', gitmeyen.map((a) => `bildirim_giden:${a}`)))!.map((x) => [x.anahtar.split(':')[2], hataCoz(JSON.parse(x.deger || '{}').e)]) : []);
+    return [{ telefon: await telefonSayisi(), alarmlar: l.map((k) => ({ id: k.id, mesaj: k.mesaj, gun: k.gun, saat: k.saat, tekrar: k.tekrar || '', durum: durum(k), ...(neden.get(k.id)?.length ? { hata: neden.get(k.id) } : {}) })) }];
   }
 
   if (g.is === 'alarm-sil') {
@@ -86,8 +98,8 @@ export async function alarm(g: Record<string, unknown>, jeton: JWTPayload, { db,
       if (error && error.code !== '23505') throw new Error(error.message);
       if (!error) await gecmise('ekle', satir);
     }
-    if (!tekrar && gec >= 0) await gonder(gun, id, 'Hatırlatma', mesaj, saat, simdi, {}); // GitHub işi geç başlattıysa beklemeden gider
-    return [{ id, telefon: await telefonSayisi() }];
+    const { hata } = !tekrar && gec >= 0 ? await gonder(gun, id, 'Hatırlatma', mesaj, saat, simdi, {}) : { hata: [] as Hata[] }; // GitHub işi geç başlattıysa beklemeden gider
+    return [{ id, telefon: await telefonSayisi(), ...(hata.length ? { hata } : {}) }];
   }
   return yok('Bilinmeyen istek');
 }
