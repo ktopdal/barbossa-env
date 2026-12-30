@@ -26,9 +26,9 @@ p { margin: 0 0 8px; }
 
 /* ------------------------------------------------------------ menü */
 #yan { position: fixed; inset: 0 auto 0 0; width: 226px; z-index: 35; background: var(--menu); color: var(--menu-yazi); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #35516A transparent; --ikon-zemin: var(--menu); }
-#yan .logo { display: block; margin: 0 auto 9px; }
+#yan .logo { display: block; align-self: flex-start; margin: 0 10px 9px; }
 #yan .logo img { display: block; height: 84px; width: auto; }
-#yan .ustad { padding: 0 10px; text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .13em; color: var(--menu-soluk); }
+#yan .ustad { padding: 0 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .13em; color: var(--menu-soluk); }
 #yan .bolum-ad { padding: 13px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .09em; color: var(--menu-soluk); }
 #yan a.md, #yan button { position: relative; display: flex; align-items: center; gap: 11px; min-height: 35px; padding: 0 10px; border-radius: 8px; color: #E3EBF1; text-decoration: none; font-weight: 600; font-size: 14px; border: 0; background: none; text-align: left; width: 100%; }
 #yan a.md .ik { color: var(--altin); }
