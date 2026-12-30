@@ -16,7 +16,7 @@ const degerYaz = (k, v) => (v == null || v === '' ? 'boş' : LISTE[k] ? LISTE[k]
 // Nota yazı eklendiyse yalnız eklenen gösterilir
 const notEki = (k, o, s) => { if (k !== 'notlar' || !notMetni(o)) return ''; const a = notMetni(o), b = notMetni(s); return b.length > a.length && b.startsWith(a) ? esc(`eklendi, ${b.slice(a.length).replace(/^[\s·]+/, '')}`) : ''; };
 const json = (x) => { try { return JSON.parse(x || '{}'); } catch { return {}; } };
-const ASAMA_AD = (n) => (n == null ? 'girilmedi' : Number(n) >= 1 ? 'bitti' : Number(n) > 0 ? 'sürüyor' : 'başlamadı');
+const ASAMA_AD = (n) => (n == null ? 'girilmedi' : Number(n) >= 1 ? 'bitti' : Number(n) > 0 ? 'yapılıyor' : 'başlanmadı');
 
 // Kayıt -> [alan, eski, yeni] farkları
 function farklar(x, k) {
@@ -45,7 +45,8 @@ function anlat(k) {
       if ('hazir' in s) return { ...ort, ne: s.hazir == null ? 'Gelmedi sayıldı' : 'Mal geldi', ad, duz: true };
       return { ...ort, ne: 'Satın alma düzeltildi', ad };
     }
-    if (b.kapsam === 'uretim') return { ne: yalniz('hazir') ? 'Üretim' : `Üretim ${ekle ? 'aşaması eklendi' : sil ? 'aşaması silindi' : 'bilgisi değişti'}`, ad: yalniz('hazir') ? `${b.urun} ${ASAMA_AD(s.hazir)}` : ad, yer, bolum: 'uretim', git: '#/uretim', duz: yalniz('hazir') };
+    const durum = k.i === 'degis' && k.l.every((y) => 'hazir' in y.s && Object.keys(y.s).every((z) => ['hazir', 'birim', 'marka'].includes(z))); // günler durumla birlikte kendiliğinden yazılır
+    if (b.kapsam === 'uretim') return { ne: durum ? 'Üretim' : `Üretim ${ekle ? 'aşaması eklendi' : sil ? 'aşaması silindi' : 'bilgisi değişti'}`, ad: durum ? `${b.urun} ${ASAMA_AD(s.hazir)}` : ad, yer, bolum: 'uretim', git: '#/uretim', duz: durum };
     return { ne: `${{ kabuk: 'Kabuk malzemesi', kalip: 'Kalıp maliyeti', tekne: 'Motor ve maliyet kalemi' }[b.kapsam] || 'Maliyet'} ${ekle ? 'eklendi' : sil ? 'silindi' : 'değişti'}`, ad, yer, bolum: 'maliyet', git: { kabuk: '#/maliyet/kabuk', kalip: '#/maliyet/kalip', tekne: `#/maliyet/tekne/${b.siparis_id}` }[b.kapsam] };
   }
   if (k.t === 'kalemler') return { ne: `Envanter ürünü ${ekle ? 'eklendi' : sil ? 'silindi' : 'değişti'}`, ad: adlar('urun', 'ürün'), yer: D.sayfalar.find((y) => y.id === b.sayfa_id)?.ad || '', bolum: 'envanter', git: b.sayfa_id ? `#/envanter/${b.sayfa_id}` : '#/envanter' };
@@ -118,7 +119,7 @@ export async function gorGecmis() {
       gun = iso;
       const alindi = x.ks.every((k) => k.g);
       return `${bas2}<div class="iz"><time>${String(z.getHours()).padStart(2, '0')}.${String(z.getMinutes()).padStart(2, '0')}</time><div class="esnek">${x.b.map((y) => `<div ${alindi ? 'style="text-decoration:line-through;color:var(--soluk)"' : ''}>${y.git ? `<a href="${y.git}" style="color:inherit">${esc(y.yazi)}</a>` : esc(y.yazi)}${y.yer ? `<span class="soluk"> · ${esc(y.yer)}</span>` : ''}</div>`).join('')}
-        ${x.f.length ? `<ul>${x.f.slice(0, 5).map(([ad, k, o, s]) => `<li>${ad ? esc(ad) + ', ' : ''}${esc(k === 'odenen' && x.a.some((y) => y.bolum === 'alim') ? 'Tutar' : ALAN[k] || k)}: ${notEki(k, o, s) || `${esc(degerYaz(k, o))} → ${esc(degerYaz(k, s))}`}</li>`).join('')}${x.f.length > 5 ? `<li>ve ${x.f.length - 5} değişiklik daha</li>` : ''}</ul>` : ''}</div>
+        ${x.f.length ? `<ul>${x.f.slice(0, 5).map(([ad, k, o, s]) => `<li>${ad ? esc(ad) + ', ' : ''}${esc(k === 'odenen' && x.a.some((y) => y.bolum === 'alim') ? 'Tutar' : x.a.every((y) => y.bolum === 'uretim') && { birim: 'Başladığı gün', marka: 'Bitiş günü' }[k] || ALAN[k] || k)}: ${notEki(k, o, s) || `${esc(degerYaz(k, o))} → ${esc(degerYaz(k, s))}`}</li>`).join('')}${x.f.length > 5 ? `<li>ve ${x.f.length - 5} değişiklik daha</li>` : ''}</ul>` : ''}</div>
         ${alindi ? '<span class="soluk">Geri alındı</span>' : x.ks.every(alinabilir) ? `<button type="button" class="btn ikincil kucuk" data-geri="${i}">${ikon('geriAl', 15)}Geri al</button>` : ''}</div>`;
     }).join('') + (satirlar.length ? '</div>' : '')) || `<div class="kutu dolgu soluk">${l.length ? 'Bulunamadı.' : 'Henüz değişiklik yok. Bundan sonra yaptığın her kayıt burada görünecek.'}</div>`;
     if (!bitti) $('#g-liste').insertAdjacentHTML('beforeend', '<div class="dugmeler"><button type="button" class="btn ikincil" id="g-daha">Daha eskiler</button></div>');

@@ -1,6 +1,6 @@
 // Barbossa ERP - siparişler (müşterinin tekne siparişi), tekne sayfası ve üretim takibi
 import { sb, D, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, sayfalarYukle, trKucuk, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, harEUR, bittiMi, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
+import { V, yukle, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, harEUR, bittiMi, yapiliyor, isoGun, bugun, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
 import { formModal, tekneFormu, paraGirisi, planFormu, maliyetFormu, hareketSatir, baglaSatirlar } from './formlar.js';
 import { alimSatir, alinacaklar, istenenler } from './satinalma.js';
 import { musteriler, siparisMusterisi, stokMu } from './musteri.js';
@@ -80,7 +80,7 @@ export function yeniTekne({ musteri: kim } = {}) {
     const ornek = V.siparisler.filter((s) => s.model === y.model).pop();
     const kopya = V.maliyet.filter((m) => ornek && m.siparis_id === ornek.id && (m.kapsam === 'uretim' || (m.kapsam === 'tekne' && m.bolum !== 'İşçilik'))).map(({ id, ...m }) => ({
       ...m, siparis_id: r.data.id, gerceklesen: null, odenen: null, kalan_odeme: null, odeme_gunu: null, hazir: m.kapsam === 'uretim' && Number(m.hedef) >= 1 ? 0 : null,
-      ...(m.kapsam === 'uretim' ? { notlar: '', marka: '' } : {}) }));
+      ...(m.kapsam === 'uretim' ? { notlar: '', marka: '', birim: '' } : {}) }));
     if (kopya.length) hataVarsa((await sb.from('maliyet_kalemleri').insert(kopya)).error);
     // Müşteri kartına bağla; kartı yoksa aç
     const m = M.find((x) => x.key === y.kim);
@@ -177,42 +177,70 @@ function malzemeHtml(s) {
 }
 
 // ------------------------------------------------------------------ üretim: parça işaretleri ve aşamalar
-const ASAMA = [['', 'Girilmedi'], ['0', 'Başlamadı'], ['0.5', 'Sürüyor'], ['1', 'Bitti']];
+const ASAMA = [['', 'Girilmedi'], ['0', 'Başlanmadı'], ['0.5', 'Yapılıyor'], ['1', 'Bitti']];
 const asamaDeger = (m) => (m.hazir == null ? '' : Number(m.hazir) >= 1 ? '1' : Number(m.hazir) > 0 ? '0.5' : '0');
 const asamaSinif = (d) => (d === '1' ? 'bitti' : d === '0.5' ? 'suruyor' : '');
 const asamaSec = (m, ad) => { const d = asamaDeger(m); return `<select data-asama="${m.id}" class="${asamaSinif(d)}" aria-label="${esc(ad)}">${ASAMA.map(([k, a]) => `<option value="${k}" ${k === d ? 'selected' : ''}>${a}</option>`).join('')}</select>`; };
+// Kabuk parçası tek düğme: her dokunuş bir sonraki duruma geçer
+export const sonrakiDurum = (m) => (bittiMi(m) ? 0 : yapiliyor(m) ? 1 : 0.5);
+export const durumAdi = (m) => (bittiMi(m) ? 'Bitti' : yapiliyor(m) ? 'Yapılıyor' : 'Başlanmadı');
+const parcaDugme = (m, ad) => `<button type="button" class="durum ${asamaSinif(asamaDeger(m))}" data-parca="${m.id}" aria-label="${esc(ad)}: ${durumAdi(m)}">${durumAdi(m)}</button>`;
+// Yapılan ya da biten işin günleri, okunur biçimde
+export function gunYazisi(m) {
+  const b = isoGun(m.birim), t = isoGun(m.marka);
+  if (bittiMi(m)) return [b ? `başladı ${gunAy(b)}` : '', t ? `bitti ${gunAy(t)}` : ''].filter(Boolean).join(', ');
+  return [b && yapiliyor(m) ? `başladı ${gunAy(b)}` : '', t ? `tahmini bitiş ${gunAy(t)}${yapiliyor(m) && t < bugun() ? ' (geçti)' : ''}` : ''].filter(Boolean).join(', ');
+}
+export function gunFormu(m, sonra) {
+  const bitti = bittiMi(m);
+  formModal(m.urun, [{ k: 'birim', l: 'Başladığı gün', t: 'tarih', yan: true }, { k: 'marka', l: bitti ? 'Bittiği gün' : 'Tahmini bitiş', t: 'tarih' }], m, async (y) => {
+    if (y.birim && y.marka && y.marka < y.birim) { bildir('Bitiş, başlangıçtan önce olamaz', true); throw Object.assign(new Error('tarih'), { alan: 'marka' }); }
+    const yeni = { birim: y.birim || '', marka: y.marka || '' };
+    hataVarsa((await sb.from('maliyet_kalemleri').update(yeni).eq('id', m.id)).error);
+    Object.assign(m, yeni); hesapla(); bildir('Kaydedildi'); sonra();
+  }, null, { alt: bitti ? '' : '<p class="soluk" style="margin:0">Tahmini bitiş müşteri özetinde de görünür. Boş bırakırsan yalnız "Yapılıyor" yazar.</p>' });
+}
 // Durumu tekrarlayan sözler atılır; kalan not, bitiş günü ve para tek satırda
-const asamaNotu = (m) => [(m.notlar || '').replace(/(^|\s*·\s*)(Üretilmedi|Hazır)$/, ''), m.marka && /^\d{4}-/.test(m.marka) ? `bitiş ${gunAy(m.marka)}` : '', m.tedarikci, m.gerceklesen != null ? `gerçekleşen ${dv(m.gerceklesen, m.doviz)}` : m.plan_toplam != null ? `plan ${dv(m.plan_toplam, m.doviz)}` : '', Number(m.kalan_odeme) > 0 ? `${dv(m.kalan_odeme, m.doviz)} ödenecek` : ''].filter(Boolean).join(' · ');
+const asamaNotu = (m) => [(m.notlar || '').replace(/(^|\s*·\s*)(Üretilmedi|Hazır)$/, ''), gunYazisi(m), m.tedarikci, m.gerceklesen != null ? `gerçekleşen ${dv(m.gerceklesen, m.doviz)}` : m.plan_toplam != null ? `plan ${dv(m.plan_toplam, m.doviz)}` : '', Number(m.kalan_odeme) > 0 ? `${dv(m.kalan_odeme, m.doviz)} ödenecek` : ''].filter(Boolean).join(' · ');
 
+const gunDugme = (m) => (yapiliyor(m) && !isoGun(m.marka) ? `<button type="button" class="metin-btn gun-btn" data-gunler="${m.id}">Tahmini bitiş yaz</button>` : '');
 function uretimHtml(t) {
-  const not = (m) => (asamaNotu(m) ? `<span class="soluk" style="display:block">${esc(asamaNotu(m))}</span>` : '');
+  const not = (m) => `${asamaNotu(m) ? `<span class="soluk" style="display:block">${esc(asamaNotu(m))}</span>` : ''}${gunDugme(m)}`;
   const satirlar = (l) => l.map((m) => `<div class="asama"><span class="esnek"><button type="button" class="metin-btn" data-mal="${m.id}">${esc(m.urun)}</button>${not(m)}</span>${asamaSec(m, m.urun)}</div>`).join('');
   const ek = t.ekIsler.length ? `<details class="grup" style="margin-top:12px"><summary>Varsa ek işler<span class="soluk">${t.ekIsler.length}</span></summary><div class="kutu" style="border-top:0;border-radius:0 0 var(--r) var(--r)">${satirlar(t.ekIsler)}</div></details>` : '';
   const asama = t.asamalar.length ? `<section class="bolum"><h2>Üretim aşamaları</h2><div class="kutu">${t.parcalar.length ? '' : `<div style="padding:10px 0 4px">${t.girildi ? govde(t.oran, esc(t.durum), 'width="100%" style="max-width:420px"') : ''}<div class="soluk">${esc(t.durum)}</div></div>`}
       ${satirlar(t.asamalar)}</div></section>${ek}` : ek;
   if (!t.parcalar.length) return asama || '<div class="kart soluk">Bu tekne için üretim aşaması yok.</div>';
   return `<section class="bolum"><h2>Kabuk parçaları</h2><div class="kutu dolgu">${govde(t.oran, esc(t.durum), 'width="100%" style="max-width:420px"')}
-      <div class="soluk" style="padding:6px 0 3px">${esc(t.durum)}. Biten parçayı işaretle.</div>
-      ${t.parcalar.map((m) => `<div class="isaret"><input type="checkbox" id="pr${m.id}" data-parca="${m.id}" ${bittiMi(m) ? 'checked' : ''}><label class="esnek" for="pr${m.id}" style="margin:0;font-weight:400;font-size:13.5px">${esc(m.urun)}${not(m)}</label><button type="button" class="kaldir" data-mal="${m.id}" aria-label="${esc(m.urun)}, not ve maliyet">${ikon('kalem', 15)}</button></div>`).join('')}</div></section>${asama}`;
+      <div class="soluk" style="padding:6px 0 3px">${esc(t.durum)}. Dokundukça Yapılıyor, Bitti olur.</div>
+      ${t.parcalar.map((m) => `<div class="isaret"><span class="esnek">${esc(m.urun)}${not(m)}</span>${parcaDugme(m, m.urun)}<button type="button" class="kaldir" data-mal="${m.id}" aria-label="${esc(m.urun)}, not ve maliyet">${ikon('kalem', 15)}</button></div>`).join('')}</div></section>${asama}`;
 }
 export async function hazirYaz(id, hazir, geri = () => {}) {
-  const m = V.maliyet.find((x) => x.id === id), r = await sb.from('maliyet_kalemleri').update({ hazir }).eq('id', id);
+  const m = V.maliyet.find((x) => x.id === id), yeni = { hazir }, g = bugun();
+  // Günler kendiliğinden yazılır: başlayınca bugün başladı, bitince bugün bitti; geri alınca silinir
+  if (hazir >= 1) yeni.marka = g;
+  else {
+    if (bittiMi(m)) yeni.marka = '';
+    if (hazir > 0) { if (!isoGun(m.birim)) yeni.birim = g; } else if (m.birim) yeni.birim = '';
+  }
+  const r = await sb.from('maliyet_kalemleri').update(yeni).eq('id', id);
   if (r.error) { geri(); hataVarsa(r.error); }
-  m.hazir = hazir; hesapla();
+  Object.assign(m, yeni); hesapla();
 }
 function uretimBagla(sonra) {
   const yaz = async (id, hazir, geri) => { await hazirYaz(id, hazir, geri); sonra(); };
-  $$('[data-parca]').forEach((el) => (el.onchange = () => yaz(Number(el.dataset.parca), el.checked ? 1 : 0, () => (el.checked = !el.checked))));
+  $$('[data-parca]').forEach((el) => (el.onclick = async () => { el.disabled = true; try { await yaz(Number(el.dataset.parca), sonrakiDurum(V.maliyet.find((m) => m.id === Number(el.dataset.parca)))); } finally { el.disabled = false; } }));
+  $$('[data-gunler]').forEach((el) => (el.onclick = () => gunFormu(V.maliyet.find((m) => m.id === Number(el.dataset.gunler)), sonra)));
   $$('[data-asama]').forEach((el) => { const once = el.value; el.onchange = () => yaz(Number(el.dataset.asama), el.value === '' ? null : Number(el.value), () => (el.value = once)); });
 }
 
 // ------------------------------------------------------------------ üretim takibi: aynı modelin tekneleri yan yana
 export async function gorUretim() {
   const gecerli = bekci();
-  baslik('Üretim takibi', { geri: false, alt: genisYazi('Biten parçayı işaretle, aşamanın durumunu seç. Kaleme dokununca not, bitiş günü ve maliyet açılır.'), eylem: excelDugme('u-excel') });
+  baslik('Üretim takibi', { geri: false, alt: genisYazi('Parçaya dokundukça Yapılıyor, Bitti olur; aşamanın durumunu seç. Kaleme dokununca not, günler ve maliyet açılır.'), eylem: excelDugme('u-excel') });
   await yukle();
   if (!gecerli()) return;
-  $('#u-excel').onclick = () => listeIndir('Uretim', ['Tekne', 'Parça ya da aşama', 'Durum', 'Bitiş günü', 'Kim yapıyor', 'Planlanan', 'Gerçekleşen', 'Kalan ödeme', 'Ödeme günü', 'Para', 'Not'], V.siparisler.flatMap((s) => V.maliyet.filter((m) => m.kapsam === 'uretim' && m.siparis_id === s.id).map((m) => [s.ad, m.urun, Number(m.hedef) >= 1 ? (bittiMi(m) ? 'Hazır' : 'Hazır değil') : ASAMA.find(([k]) => k === asamaDeger(m))[1], m.marka, m.tedarikci, m.plan_toplam, m.gerceklesen, m.kalan_odeme, m.odeme_gunu, m.doviz, m.notlar])));
+  $('#u-excel').onclick = () => listeIndir('Uretim', ['Tekne', 'Parça ya da aşama', 'Durum', 'Başladığı gün', 'Bitiş günü', 'Kim yapıyor', 'Planlanan', 'Gerçekleşen', 'Kalan ödeme', 'Ödeme günü', 'Para', 'Not'], V.siparisler.flatMap((s) => V.maliyet.filter((m) => m.kapsam === 'uretim' && m.siparis_id === s.id).map((m) => [s.ad, m.urun, ASAMA.find(([k]) => k === asamaDeger(m))[1], m.birim, m.marka, m.tedarikci, m.plan_toplam, m.gerceklesen, m.kalan_odeme, m.odeme_gunu, m.doviz, m.notlar])));
   const ciz = () => {
     const x = scrollX, y = scrollY, yatay = $$('.uretim-kutu').map((k) => k.scrollLeft), T = V.siparisler.map(tekneOzeti).filter((t) => t.uretim.length);
     icerik.innerHTML = `<div class="sayilar">${T.map((t) => `<a class="sayi-kutu" href="#/tekne/${t.s.id}"><div class="e">${esc(t.s.ad)}</div>${govde(t.oran, esc(t.durum), 'width="100%" height="22" style="margin:4px 0 3px"')}<div class="a" style="color:var(--yazi)">${esc(t.durum)}</div><div class="a">${t.s.teslim_hedefi ? `Teslim ${gunAy(t.s.teslim_hedefi)}` : 'Teslim günü seçilmedi'}</div></a>`).join('')}</div>
@@ -227,7 +255,7 @@ export async function gorUretim() {
         const m = satirNo(t, k);
         if (!m) return '';
         const not = ortak ? '' : asamaNotu(m);
-        return `<div class="satir" style="gap:4px">${Number(m.hedef) >= 1 ? `<input type="checkbox" data-parca="${m.id}" aria-label="${esc(t.s.ad + ', ' + m.urun)}" ${bittiMi(m) ? 'checked' : ''}>` : asamaSec(m, `${t.s.ad}, ${m.urun}`)}<button type="button" class="kaldir" style="height:26px" data-mal="${m.id}" aria-label="${esc(t.s.ad + ', ' + m.urun)}, not ve maliyet">${ikon('kalem', 14)}</button></div>${not ? `<div class="soluk" style="font-size:11.5px;max-width:190px">${esc(not)}</div>` : ''}`;
+        return `<div class="satir" style="gap:4px">${Number(m.hedef) >= 1 ? parcaDugme(m, `${t.s.ad}, ${m.urun}`) : asamaSec(m, `${t.s.ad}, ${m.urun}`)}<button type="button" class="kaldir" style="height:26px" data-mal="${m.id}" aria-label="${esc(t.s.ad + ', ' + m.urun)}, not ve maliyet">${ikon('kalem', 14)}</button></div>${not ? `<div class="soluk" style="font-size:11.5px;max-width:190px">${esc(not)}</div>` : ''}${gunDugme(m)}`;
       };
       const satirlar = (ad, s) => (s.length ? `<tr class="bant"><td colspan="${ts.length + 1}">${ad}</td></tr>${s.map(([k, m]) => { const o = ortakNot(k); return `<tr><th scope="row">${esc(m.urun)}${o ? `<div class="soluk yalniz-genis" style="font-weight:400;font-size:11.5px">${esc(o)}</div>` : ''}</th>${ts.map((t) => `<td>${hucre(t, k, o)}</td>`).join('')}</tr>`; }).join('')}` : '');
       return `<section class="bolum"><h2>${esc(model || 'Diğer')}</h2><div class="kutu uretim-kutu"><table class="t uretim"><thead><tr><th scope="col">Parça ve aşama</th>${ts.map((t) => `<th scope="col"><a href="#/tekne/${t.s.id}">${esc(t.s.ad)}</a></th>`).join('')}</tr></thead><tbody>${satirlar('Kabuk parçaları', parca)}${satirlar('Üretim aşamaları', asama)}${satirlar('Varsa ek işler', ek)}</tbody></table></div></section>`;

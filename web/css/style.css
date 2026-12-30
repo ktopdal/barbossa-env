@@ -331,7 +331,12 @@ select.suruyor { background-color: var(--mavi-zemin); border-color: #A5C6DB; }
 table.uretim th[scope=row], table.uretim thead th:first-child { position: sticky; left: 0; background: var(--kart); z-index: 1; min-width: 150px; }
 table.uretim thead th:first-child { background: var(--bant); }
 table.uretim thead th { min-width: 122px; vertical-align: top; }
-table.uretim td input { width: 19px; height: 19px; display: block; }
+button.durum { flex: none; width: 92px; min-height: 31px; padding: 3px 6px; border: 1px solid var(--kenar); border-radius: 8px; background: #fff; color: var(--soluk); font-weight: 600; font-size: 12.5px; }
+button.durum.suruyor { background: var(--altin); border-color: var(--altin); color: #2A1E05; }
+button.durum.bitti { background: var(--ana); border-color: var(--ana); color: #fff; }
+button.durum:disabled { cursor: progress; }
+.gun-btn { display: block; min-height: 24px; padding: 0; font-size: 12.5px; }
+.isaret:has(.durum) { cursor: default; }
 
 /* ------------------------------------------------------------ satın alma */
 .alim-ust { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 8px; margin-bottom: 8px; }
@@ -403,6 +408,10 @@ table.uretim td input { width: 19px; height: 19px; display: block; }
 .cip .ik { color: #9AA8B4; }
 .cip[aria-pressed=true] { background: var(--ana); border-color: var(--ana); color: #fff; }
 .cip[aria-pressed=true] .ik { color: #fff; }
+.cip small { display: block; font-weight: 400; font-size: 11.5px; opacity: .8; }
+.cip.suruyor { background: var(--altin); border-color: var(--altin); color: #2A1E05; }
+.cip.suruyor .ik { color: #2A1E05; }
+.yapilan-bas { margin: 10px 0 4px; font-size: 13.5px; }
 .uc-satir { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px 0; border-top: 1px solid var(--cizgi-acik); font-size: 13.5px; }
 .uc-satir > :first-child { flex: 1; min-width: 0; line-height: 1.25; }
 .uc { flex: none; display: flex; border: 1px solid var(--kenar); border-radius: 8px; overflow: hidden; }

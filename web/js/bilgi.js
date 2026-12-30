@@ -1,6 +1,6 @@
 // Barbossa ERP - müşteri bilgilendirmeleri: hangi müşteriye özet en son ne zaman gitti, sıradaki ne zaman; özet belgesinin verisi
 // Kayıt: nakit_ayarlar 'bilgi:<sipariş>:<gün>' { gun, no, yol: 'pdf' | 'elle', v: belgede yazan her şey, foto: [depodaki yol], odeme: [hareket no] }
-import { V, ayar, ayarSayi, kayitlar, tekneOzeti, musteri, bugun, gunEkle, gunAy, tTarih, dv, kurYaz, harEUR, kalemKisa, bittiMi, topla } from './veri.js';
+import { V, ayar, ayarSayi, kayitlar, tekneOzeti, musteri, bugun, gunEkle, gunAy, tTarih, dv, kurYaz, harEUR, kalemKisa, bittiMi, yapiliyor, isoGun, topla } from './veri.js';
 import { musteriler, siparisMusterisi, stokMu } from './musteri.js';
 import { veBagla } from './ortak.js';
 
@@ -19,7 +19,7 @@ export function bilgiDurumu(s, M = musteriler()) {
 export function bilgilendirmeler() { if (!V.h) return []; const M = musteriler(); return V.siparisler.map((s) => bilgiDurumu(s, M)).filter((x) => x.izle).sort((a, b) => a.sonraki.localeCompare(b.sonraki)); }
 export const bilgiYazisi = (x) => (!x.son ? 'Henüz özet gitmedi' : `Son özet ${gunAy(x.son.gun)}${x.kapali ? '' : x.kalan > 0 ? `, sıradaki ${gunAy(x.sonraki)}` : x.kalan === 0 ? ', yenisi bugün' : `, yenisi ${-x.kalan} gün gecikti`}`);
 
-// ------------------------------------------------------------------ belgede yazacaklar: iç not, maliyet, tedarikçi ve planlanan gün girmez
+// ------------------------------------------------------------------ belgede yazacaklar: iç not, maliyet ve tedarikçi girmez; tahmini bitiş günü, geçmediyse girer
 const taksitAdi = (k) => { const a = kalemKisa(k || 'Taksit').replace(/tahsilatı?$/i, 'ödemesi').replace(/^son taksit.*$/i, 'Son taksit'); return a[0].toLocaleUpperCase('tr-TR') + a.slice(1); };
 const liste = (l) => (l.some((x) => x.includes(',')) ? l.join('; ') : veBagla(l));
 export function ozetVerisi(s, { not = '', gun = bugun() } = {}) {
@@ -39,7 +39,7 @@ export function ozetVerisi(s, { not = '', gun = bugun() } = {}) {
   if (plan.length > 9) { const son = plan.splice(8); plan.push({ ad: `Sonraki ${son.length} taksit`, gun: son[0].gun, tutar: topla(son, (x) => x.tutar), kalan: topla(son, (x) => x.kalan) }); }
   const plansiz = Math.round(((t.kalan ?? 0) - topla(t.acikTaksit, (p) => p._kalan)) * 100) / 100;
   if (plansiz >= 1) plan.push({ ad: 'Kalan bakiye', gun: null, tutar: plansiz, kalan: plansiz });
-  const satir = (m) => ({ k: m.kod || m.urun, ad: m.urun, h: m.hazir == null ? null : Number(m.hazir), ...(bittiMi(m) && /^\d{4}-\d\d-\d\d$/.test(m.marka || '') && m.marka <= gun ? { gun: m.marka } : {}) });
+  const satir = (m) => ({ k: m.kod || m.urun, ad: m.urun, h: m.hazir == null ? null : Number(m.hazir), ...(bittiMi(m) && isoGun(m.marka) && m.marka <= gun ? { gun: m.marka } : {}), ...(yapiliyor(m) && isoGun(m.birim) ? { bas: m.birim } : {}), ...(yapiliyor(m) && isoGun(m.marka) && m.marka >= gun ? { bit: m.marka } : {}) });
   const v = { no: bugunku?.no ?? (once?.no || l.filter((x) => x.gun < gun).length) + 1, gun, once: once?.gun || null, sonraki: gunEkle(gun, bilgiAraligi()), ad: kart.ad || musteri(s), model: s.model || s.ad, motor: s.motor || (V.maliyet.some((m) => m.kapsam === 'tekne' && m.siparis_id === s.id && /^Müşteriye ait/.test(m.urun)) ? 'Motor müşteriye ait' : ''),
     teslim: s.teslim_hedefi || null, para: d, bedel: t.bedel, odenen: t.tahsil, kalan: t.kalan, gecen: t.geciken, dokum: t.kalan == null ? [] : dokum, plan: t.kalan == null ? [] : plan, parcalar: t.parcalar.map(satir), asamalar: t.asamalar.map(satir), not: not.trim(), iletisim: ILETISIM };
   v.donem = donemde(v, once, t, gun);
@@ -51,7 +51,9 @@ function donemde(v, once, t, gun) {
   const yeni = (x) => (once?.v ? Number(x.h) >= 1 && !(eski.get(x.k) >= 1) : Number(x.h) >= 1 && x.gun >= sinir), adlar = (ad, cok, x) => { if (x.length) l.push(`${x.length > 1 ? cok : ad}: ${liste(x.map((y) => y.ad))}.`); };
   adlar('Hazır olan parça', 'Hazır olan parçalar', v.parcalar.filter(yeni));
   adlar('Biten aşama', 'Biten aşamalar', v.asamalar.filter(yeni));
-  if (once?.v) adlar('Başlayan aşama', 'Başlayan aşamalar', v.asamalar.filter((x) => Number(x.h) > 0 && Number(x.h) < 1 && !(eski.get(x.k) > 0)));
+  const baslayan = (x) => Number(x.h) > 0 && Number(x.h) < 1 && (once?.v ? !(eski.get(x.k) > 0) : x.bas >= sinir);
+  adlar('Yapımına başlanan parça', 'Yapımına başlanan parçalar', v.parcalar.filter(baslayan));
+  adlar('Başlayan aşama', 'Başlayan aşamalar', v.asamalar.filter(baslayan));
   const gelen = t.gelenler.filter((h) => h.kategori !== 'İade' && (once?.odeme ? !once.odeme.includes(h.id) : h.tarih >= sinir)).reverse();
   if (gelen.length > 2) l.push(`${gelen.length} ödeme alındı, toplam ${dv(topla(gelen, (h) => harEUR(h)), v.para)}.`); else for (const h of gelen) l.push(`${gunAy(h.tarih)}: ${dv(harEUR(h) ?? 0, v.para)} ödeme alındı.`);
   return l;

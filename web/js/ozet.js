@@ -1,9 +1,9 @@
 // Barbossa ERP - müşteri özeti: müşteriye 15 günde bir giden tek sayfalık PDF. Not ve fotoğraf sorar, gönderileni saklar.
 import { sb, D, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, dosyaMetni, indir, genisYazi, ekSi } from './ortak.js';
-import { V, yukle, tekneOzeti, kayitYaz, kayitSil, bittiMi, gunAy, bugun, gunEkle, dv } from './veri.js';
+import { V, yukle, tekneOzeti, kayitYaz, kayitSil, bittiMi, yapiliyor, isoGun, gunAy, bugun, gunEkle, dv } from './veri.js';
 import { siparisMusterisi, musteriFormu, stokMu } from './musteri.js';
 import { tekneFormu, paraGirisi } from './formlar.js';
-import { hazirYaz } from './tekne.js';
+import { hazirYaz, sonrakiDurum, durumAdi, gunYazisi, gunFormu } from './tekne.js';
 import { telRakam } from './tedarikci.js';
 import { gunluksuz } from './gunluk.js';
 import { bilgiler, bilgiDurumu, bilgilendirmeler, bilgiYazisi, bilgiAraligi, ozetVerisi } from './bilgi.js';
@@ -149,15 +149,17 @@ async function hazirla(id) {
     $('#oz-uyari').innerHTML = l.length ? `<div class="kart oz-eksik">${l.map(([k, a, b, d]) => `<div class="satir"><span class="esnek"><b>${a}</b><span class="soluk" style="display:block">${b}</span></span><button type="button" class="btn ikincil kucuk" data-yaz="${k}">${d}</button></div>`).join('')}</div>` : '';
     $$('[data-yaz]').forEach((b) => (b.onclick = () => (b.dataset.yaz === 'para' ? paraGirisi(yenile, { siparis_id: s.id }) : tekneFormu({ ...s }, yenile, () => (location.hash = '#/siparisler')))));
   };
-  // Parçalar tek dokunuş, aşamalar üç seçenek; Üretim takibiyle aynı kayıt
+  // Parçada her dokunuş bir sonraki durum (başlanmadı, yapılıyor, bitti), aşamalarda üç seçenek; yapılanların günleri altta. Üretim takibiyle aynı kayıt
   const durumCiz = () => {
-    const t = tekneOzeti(s), n = t.parcalar.filter(bittiMi).length, bitti = t.asamalar.filter(bittiMi).length, sur = t.asamalar.filter((m) => Number(m.hazir) > 0 && !bittiMi(m)).length, bos = t.asamalar.filter((m) => m.hazir == null).length;
-    $('#oz-durum-yazi').textContent = [t.parcalar.length ? `${t.parcalar.length} parçanın ${ekSi(n)} hazır` : '', t.asamalar.length ? (bitti || sur ? [bitti ? `${bitti} aşama bitti` : '', sur ? `${sur} aşama sürüyor` : ''].filter(Boolean).join(', ') : bos === t.asamalar.length ? 'aşamalar girilmedi' : 'hiçbir aşama başlamadı') : ''].filter(Boolean).join(', ');
-    $('#oz-durum').innerHTML = `<div class="cipler">${t.parcalar.map((m) => `<button type="button" class="cip" data-parca="${m.id}" aria-pressed="${bittiMi(m)}">${ikon(bittiMi(m) ? 'tamam' : 'arti', 15)}${esc(m.urun)}</button>`).join('')}</div>
-      ${t.asamalar.map((m) => { const d = m.hazir == null ? null : bittiMi(m) ? 1 : Number(m.hazir) > 0 ? 0.5 : 0; return `<div class="uc-satir"><span>${esc(m.urun)}</span><span class="uc" role="group" aria-label="${esc(m.urun)}">${[[0, 'Başlamadı'], [0.5, 'Sürüyor'], [1, 'Bitti']].map(([k, a]) => `<button type="button" data-asama="${m.id}" data-d="${k}" aria-pressed="${d === k}">${a}</button>`).join('')}</span></div>`; }).join('')}
+    const t = tekneOzeti(s), n = t.parcalar.filter(bittiMi).length, bitti = t.asamalar.filter(bittiMi).length, sur = t.asamalar.filter(yapiliyor).length, yp = t.parcalar.filter(yapiliyor).length, yapilan = [...t.parcalar, ...t.asamalar].filter(yapiliyor), bos = t.asamalar.filter((m) => m.hazir == null).length;
+    $('#oz-durum-yazi').textContent = [n || (t.parcalar.length && !yp) ? `${t.parcalar.length} parçanın ${ekSi(n)} hazır` : '', yp ? `${yp} parça yapılıyor` : '', t.asamalar.length ? (bitti || sur ? [bitti ? `${bitti} aşama bitti` : '', sur ? `${sur} aşama yapılıyor` : ''].filter(Boolean).join(', ') : bos === t.asamalar.length ? 'aşamalar girilmedi' : 'hiçbir aşamaya başlanmadı') : ''].filter(Boolean).join(', ');
+    $('#oz-durum').innerHTML = `<div class="cipler">${t.parcalar.map((m) => `<button type="button" class="cip ${yapiliyor(m) ? 'suruyor' : ''}" data-parca="${m.id}" aria-pressed="${bittiMi(m)}">${ikon(bittiMi(m) ? 'tamam' : yapiliyor(m) ? 'uretim' : 'arti', 15)}<span>${esc(m.urun)}<small>${durumAdi(m)}</small></span></button>`).join('')}</div>
+      ${yapilan.length ? `<h3 class="yapilan-bas">Şu an yapılanlar</h3>${yapilan.map((m) => `<div class="uc-satir"><span>${esc(m.urun)}<span class="soluk" style="display:block;font-size:12.5px">${esc(gunYazisi(m) || 'Günleri yazılmadı')}</span></span><button type="button" class="btn ikincil kucuk" data-gunler="${m.id}">${isoGun(m.marka) ? 'Günleri değiştir' : 'Tahmini bitiş yaz'}</button></div>`).join('')}` : ''}
+      ${t.asamalar.map((m) => { const d = m.hazir == null ? null : bittiMi(m) ? 1 : Number(m.hazir) > 0 ? 0.5 : 0; return `<div class="uc-satir"><span>${esc(m.urun)}</span><span class="uc" role="group" aria-label="${esc(m.urun)}">${[[0, 'Başlanmadı'], [0.5, 'Yapılıyor'], [1, 'Bitti']].map(([k, a]) => `<button type="button" data-asama="${m.id}" data-d="${k}" aria-pressed="${d === k}">${a}</button>`).join('')}</span></div>`; }).join('')}
       ${bos && t.asamalar.length ? `<p class="soluk" style="margin:8px 0 0">${bos === t.asamalar.length ? 'Aşamaların durumu' : `${bos} aşamanın durumu`} girilmedi; belgede "Sırada" yazar.</p>` : ''}`;
     const yaz = async (b, is) => { $$('#oz-durum button').forEach((x) => (x.disabled = true)); try { await is(); } finally { if (gecerli()) { durumCiz(); onizle(); } } };
-    $$('[data-parca]').forEach((b) => (b.onclick = () => yaz(b, () => hazirYaz(Number(b.dataset.parca), b.getAttribute('aria-pressed') === 'true' ? 0 : 1))));
+    $$('[data-parca]').forEach((b) => (b.onclick = () => yaz(b, () => hazirYaz(Number(b.dataset.parca), sonrakiDurum(t.parcalar.find((m) => m.id === Number(b.dataset.parca)))))));
+    $$('#oz-durum [data-gunler]').forEach((b) => (b.onclick = () => gunFormu(V.maliyet.find((m) => m.id === Number(b.dataset.gunler)), () => { if (gecerli()) { durumCiz(); onizle(); } })));
     $$('[data-asama]').forEach((b) => (b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') yaz(b, () => hazirYaz(Number(b.dataset.asama), Number(b.dataset.d))); }));
   };
   const fotoCiz = () => {

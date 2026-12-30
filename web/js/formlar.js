@@ -292,7 +292,7 @@ export function maliyetFormu(m, sonra) {
     { k: 'plan_toplam', l: 'Planlanan', t: 'sayi', yan: true }, { k: 'gerceklesen', l: 'Gerçekleşen', t: 'sayi' }, { k: 'notlar', l: 'Nasıl hesaplandı', t: 'uzun' },
   ] : [
     { k: 'urun', l: uretim ? 'Parça ya da aşama' : 'Ürün, hizmet ya da iş', zorunlu: true },
-    ...(uretim ? [{ k: 'marka', l: 'İşin biteceği gün', t: 'tarih', yan: true }, { k: 'tedarikci', l: 'Kim yapıyor', t: 'ted', bos: 'Atölye' }]
+    ...(uretim ? [{ k: 'birim', l: 'Başladığı gün', t: 'tarih', yan: true }, { k: 'marka', l: Number(m.hazir) >= 1 ? 'Bittiği gün' : 'Tahmini bitiş', t: 'tarih' }, { k: 'tedarikci', l: 'Kim yapıyor', t: 'ted', bos: 'Atölye' }]
       : [{ k: 'marka', l: 'Marka ve model', yan: true }, { k: 'tedarikci', l: 'Tedarikçi', t: 'ted' }, { k: 'miktar', l: kabuk ? 'Gereken miktar' : 'Miktar', t: 'sayi', yan: true }, { k: 'birim', l: 'Birim' }, { k: 'plan_birim', l: 'Birim fiyat', t: 'sayi', yan: true }]),
     ...(uretim ? [{ k: 'plan_toplam', l: 'Planlanan maliyet', t: 'sayi', yan: true }] : []),
     { k: 'doviz', l: 'Para birimi', t: 'secim', s: DOVIZLER.map((d) => [d, SIMGE[d]]) },
@@ -309,7 +309,7 @@ export function maliyetFormu(m, sonra) {
     const { adim, ...alan } = y;
     const kayit = { ...alan, kapsam: m.kapsam, siparis_id: m.siparis_id ?? null, model: m.model ?? '' };
     if (kabuk) kayit.kod = adim ? `adim:${adim}` : '';
-    if (uretim) kayit.marka = y.marka || '';
+    if (uretim) Object.assign(kayit, { marka: y.marka || '', birim: y.birim || '' });
     if (iscilik) Object.assign(kayit, { bolum: 'İşçilik', urun: 'İşçilik payı', doviz: 'EUR' });
     if (kayit.plan_toplam == null && kayit.plan_birim != null && kayit.miktar != null) kayit.plan_toplam = kayit.plan_birim * kayit.miktar;
     const r = yeni ? await sb.from('maliyet_kalemleri').insert({ ...kayit, sira: 999 }) : await sb.from('maliyet_kalemleri').update(kayit).eq('id', m.id);

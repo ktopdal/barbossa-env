@@ -563,6 +563,9 @@ export function hesapla() {
 
 // ------------------------------------------------------------------ tekne özeti
 export const bittiMi = (m) => Number(m.hazir) >= 1;
+// Üretim parçası ve aşaması: hazir 0 başlanmadı, 0-1 arası yapılıyor, 1 bitti. 'birim' başladığı gün, 'marka' bittiği gün (yapılırken tahmini bitiş)
+export const yapiliyor = (m) => Number(m.hazir) > 0 && !bittiMi(m);
+export const isoGun = (x) => (/^\d{4}-\d\d-\d\d$/.test(x || '') ? x : '');
 export const EK_IS = 'Ek işler'; // üretim satırı: her teknede olmayan iş (ilave döküm, kalıp); aşama sayılmaz
 export function tekneOzeti(s) {
   const yeni = V.h.sipTahsil.get(s.id) || 0;
@@ -578,10 +581,10 @@ export function tekneOzeti(s) {
   const parcalar = uretim.filter((m) => Number(m.hedef) >= 1), ekIsler = uretim.filter((m) => !(Number(m.hedef) >= 1) && m.bolum === EK_IS), asamalar = uretim.filter((m) => !(Number(m.hedef) >= 1) && m.bolum !== EK_IS);
   const sayilan = parcalar.length ? parcalar : asamalar;
   const biten = sayilan.filter(bittiMi).length, ad = parcalar.length ? 'parça' : 'aşama';
-  const girildi = sayilan.some((m) => m.hazir != null);
-  const durum = !girildi ? 'Durum girilmedi' : !biten ? (sayilan.some((m) => Number(m.hazir) > 0) ? 'Yapımda' : 'Başlamadı')
+  const girildi = sayilan.some((m) => m.hazir != null), sur = sayilan.filter(yapiliyor).length;
+  const durum = !girildi ? 'Durum girilmedi' : !biten ? (sur ? `${sur} ${ad} yapılıyor` : 'Başlanmadı')
     : biten === sayilan.length ? (parcalar.length ? 'Kabuk parçaları tamam' : 'Bütün aşamalar bitti')
-      : `${sayilan.length} ${ad}nın ${ekSi(biten)} ${parcalar.length ? 'hazır' : 'bitti'}`;
+      : `${sayilan.length} ${ad}nın ${ekSi(biten)} ${parcalar.length ? 'hazır' : 'bitti'}${sur ? `, ${sur} ${ad} yapılıyor` : ''}`;
   // Sözleşme = önceden alınan + kesimdeki alacak olmalı
   const fark = bedel != null && once != null && alacak != null ? yuv2(bedel - once - alacak) : 0;
   return { s, bedel, tahsil, kalan, yeni, taksitler, acikTaksit, gelenler, geciken, siradaki: acikTaksit.find((p) => p.vade) || acikTaksit[0], parcalar, asamalar, ekIsler, uretim,

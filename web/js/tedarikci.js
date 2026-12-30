@@ -75,7 +75,7 @@ function urunleri(k) {
   const ekle = (a, x) => { if (!g.has(a)) g.set(a, x); };
   const tekne = (V.kalemler || []).filter((x) => x.tedarikci && tedAnahtar(x.tedarikci) === k);
   for (const x of [...tekne.filter((y) => !sablon.has(y.sayfa_id)), ...tekne.filter((y) => sablon.has(y.sayfa_id))]) ekle(kalemAnahtar(x), { kod: kalemAnahtar(x), urun: x.urun, alt: [x.olcu, x.marka].filter(Boolean).join(', '), nerede: taslak.has(x.sayfa_id) ? 'Envanter taslağı' : 'Envanter' });
-  for (const m of V.maliyet) if (m.tedarikci && tedAnahtar(m.tedarikci) === k && m.kapsam !== 'satinalma') ekle(`${m.kapsam}:${m.urun}`, { kod: m.kapsam === 'tekne' ? 't:' + m.urun : 'b:' + m.id, urun: m.urun, alt: m.marka, nerede: { tekne: 'Motor ve elektrik', kabuk: 'Kabuk malzemesi', kalip: 'Kalıp', uretim: 'Üretim' }[m.kapsam] || '', fiyat: m.plan_birim != null ? [Number(m.plan_birim), m.doviz] : null });
+  for (const m of V.maliyet) if (m.tedarikci && tedAnahtar(m.tedarikci) === k && m.kapsam !== 'satinalma') ekle(`${m.kapsam}:${m.urun}`, { kod: m.kapsam === 'tekne' ? 't:' + m.urun : 'b:' + m.id, urun: m.urun, alt: m.kapsam === 'uretim' ? '' : m.marka, nerede: { tekne: 'Motor ve elektrik', kabuk: 'Kabuk malzemesi', kalip: 'Kalıp', uretim: 'Üretim' }[m.kapsam] || '', fiyat: m.plan_birim != null ? [Number(m.plan_birim), m.doviz] : null });
   return [...g.values()];
 }
 const alimlari = (k) => V.alim.filter((a) => !a.taslak).flatMap((a) => a.hesap.filter((t) => t.k === k).map((t) => ({ a, t })));
