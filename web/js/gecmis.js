@@ -57,7 +57,7 @@ function anlat(k) {
     if (/^musteri:/.test(a)) return { ne: `Müşteri ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/musteriler' };
     if (/^personel:/.test(a)) return { ne: `Personel kartı ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/personel' };
     if (/^duzenli:/.test(a)) return { ne: `Düzenli ödeme ${ne}`, ad: v.ad || '', bolum: 'para', git: '#/nakit/duzenli' };
-    if (/^bildirim:/.test(a)) { const y = json((x.s || x.o || {}).deger); return { ne: `Telefon bildirimi ${ne}`, ad: [y.mesaj, y.gun && `${gunAy(y.gun)} saat ${String(y.saat).replace(':', '.')}`].filter(Boolean).join(', '), bolum: 'ayar', git: '#/app/bildirim' }; }
+    if (/^bildirim:/.test(a)) { const y = json((x.s || x.o || {}).deger); return { ne: `Telefon bildirimi ${ne}${/^sohbet/.test(k.a || '') ? ' (Barbossa sohbetinden)' : ''}`, ad: [y.mesaj, y.gun && `${gunAy(y.gun)} saat ${String(y.saat).replace(':', '.')}`].filter(Boolean).join(', '), bolum: 'ayar', git: '#/app/bildirim' }; }
     if (a === 'bildirim_istisna') return { ne: 'Telefon bildirimi tek gün için değişti', ad: '', bolum: 'ayar', git: '#/app/bildirim', duz: true };
     if (a === 'app:kanal') return { ne: 'Satış kanalı oranları değişti', ad: '', bolum: 'ayar', git: '#/app/kanal', duz: true };
     if (/^bilgi:/.test(a)) { const r = json((x.s || x.o || {}).deger); return { ne: sil ? 'Müşteri özeti kaydı silindi' : r.yol === 'elle' ? 'Müşteriye elden bilgi verildi' : ekle ? 'Müşteri özeti gönderildi' : 'Müşteri özeti yeniden gönderildi', ad: [r.ad, r.no && `${r.no}. bilgilendirme`].filter(Boolean).join(', '), yer: sipAd(Number(a.split(':')[1])), bolum: 'kisi', git: `#/ozet/${a.split(':')[1]}`, duz: true }; }

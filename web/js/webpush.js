@@ -1,6 +1,7 @@
 // Barbossa ERP - Web Push: telefona giden bütün bildirimler, tarih ve saat sırasıyla (yalnızca yönetici)
 // Programın kendi bildirimleri ile elle eklenenler aynı listede durur; hangi gün ne gideceğini bildirim-plan.js söyler, sunucudaki gönderen program da aynı dosyayı kullanır.
-// Kayıtlar nakit_ayarlar'da: 'bildirim:<no>' eklenen { mesaj, gun, saat, tekrar }, 'bildirim_istisna' tek günlük değişiklik ve silmeler, 'bildirim_kaydi' gidenler (sunucu yazar)
+// Kayıtlar nakit_ayarlar'da: 'bildirim:<no>' eklenen { mesaj, gun, saat, tekrar }, 'bildirim_istisna' tek günlük değişiklik ve silmeler, 'bildirim_giden:<gün>:<no>' gidenler (sunucu yazar).
+// Eklenenlerin bir kısmını Barbossa uygulamasının sohbeti ekler (kaynak: 'sohbet'; sunucudaki kapi.ts)
 import { sb, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, genisYazi, veBagla } from './ortak.js';
 import { V, yukle, ayar, ayarYaz, kayitlar, kayitYaz, kayitSil, gunAy, tamGun } from './veri.js';
 import { formModal } from './formlar.js';
@@ -29,23 +30,34 @@ async function istisnaYaz(gun, id, deger) {
   if (deger === undefined) delete k[gun][id];
   await ayarYaz('bildirim_istisna', JSON.stringify(Object.fromEntries(Object.entries(k).filter(([g, o]) => g >= eski && Object.keys(o).length))));
 }
-const kayitVar = (gun, id) => oku('bildirim_kaydi')[gun]?.[id];
+// Giden bildirimler: { gün: { no: { z gittiği saat, v planlanan, b başlık, m yazı, n cihaz sayısı, e neden, k 'simdi' } } }. Ortak yüklemeye girmez, bu sayfa açılınca okunur
+let GIDEN = {};
+async function gidenOku() {
+  const r = await sb.from('nakit_ayarlar').select('anahtar, deger').like('anahtar', 'bildirim_giden:%'), y = {};
+  if (r.error) return false;
+  for (const { anahtar, deger } of r.data) { const [, g, id] = anahtar.split(':'); try { (y[g] ??= {})[id] = JSON.parse(deger); } catch { /* bozuk satır atlanır */ } }
+  const degisti = JSON.stringify(y) !== JSON.stringify(GIDEN);
+  GIDEN = y;
+  return degisti;
+}
+const kayitVar = (gun, id) => GIDEN[gun]?.[id];
 
 // ------------------------------------------------------------------ liste
-const NEDEN = (k) => (!k ? 'Zamanlayıcı o saatte çalışmadı' : k.e === 'yok' ? 'Kayıtlı telefon yoktu' : `Telefonun bildirim servisi kabul etmedi${k.e ? ` (${k.e.slice(0, 60)})` : ''}`);
+const NEDEN = (k) => (!k ? 'Zamanlayıcı o saatte çalışmadı' : k.e === 'yok' ? 'Kayıtlı telefon yoktu' : k.e === 'yarim' ? 'Gönderme yarıda kaldı' : `Telefonun bildirim servisi kabul etmedi${k.e ? ` (${k.e.slice(0, 60)})` : ''}`);
 function hal(x, an) {
   const gec = gecikme(x, an);
   if (x.kayit?.n) return { d: 'gitti', y: 'Gitti' };
   if (gec < 0) return { d: 'sirada' };
-  if (gec <= sure(x)) return x.kayit || gec > 20 ? { d: 'bekler', y: 'Bekliyor' } : { d: 'sirada', y: 'Birazdan' };
+  if (gec <= sure(x) && x.kayit?.k !== 'simdi') return x.kayit || gec > 3 ? { d: 'bekler', y: 'Bekliyor' } : { d: 'sirada', y: 'Birazdan' };
   return { d: 'gitmedi', y: 'Gitmedi' };
 }
 function bildirimler(an, ufuk) {
-  const v = plan(), kayit = oku('bildirim_kaydi'), kart = new Map(v.kartlar.map((k) => [k.id, k])), l = [], gorulen = new Set(), gizli = (g, id) => v.istisna[g]?.[id] === 0;
-  const kayittan = (g, id, k) => ({ id, gun: g, tur: program(id)?.tur || 'ozel', saat: k.v, baslik: k.b, metin: k.m, tekrar: program(id) ? 'gun' : kart.get(id)?.tekrar || '', kayit: k });
+  const v = plan(), kayit = GIDEN, kart = new Map(v.kartlar.map((k) => [k.id, k])), l = [], gorulen = new Set(), // silinmiş bir bildirimin gidememiş kaydı da gizlenir
+    gizli = (g, id) => v.istisna[g]?.[id] === 0 || (!program(id) && !kart.has(id) && !kayit[g]?.[id]?.n && kayit[g]?.[id]?.k !== 'simdi');
+  const kayittan = (g, id, k) => ({ id, gun: g, tur: program(id)?.tur || 'ozel', saat: k.v, baslik: k.b, metin: k.m, tekrar: program(id) ? 'gun' : kart.get(id)?.tekrar || '', kaynak: k.k === 'simdi' ? 'sohbet' : kart.get(id)?.kaynak || '', kayit: k });
   // Önceki günler gönderme kaydından gelir; hiç denenmemiş bir kezlikler de görünür
   for (const [g, o] of Object.entries(kayit)) if (g < an.gun) for (const [id, k] of Object.entries(o)) if (!gizli(g, id)) l.push(kayittan(g, id, k));
-  for (const k of v.kartlar) if (!k.tekrar && k.gun < an.gun && !kayit[k.gun]?.[k.id]) l.push({ id: k.id, gun: k.gun, tur: 'ozel', saat: k.saat, baslik: 'Hatırlatma', metin: k.mesaj, tekrar: '' });
+  for (const k of v.kartlar) if (!k.tekrar && k.gun < an.gun && !kayit[k.gun]?.[k.id]) l.push({ id: k.id, gun: k.gun, tur: 'ozel', saat: k.saat, baslik: 'Hatırlatma', metin: k.mesaj, tekrar: '', kaynak: k.kaynak || '' });
   const son = gunEkle(an.gun, ufuk);
   for (let g = an.gun; g <= son; g = gunEkle(g, 1)) {
     const p = gunPlani(g, v, an.gun), o = kayit[g] || {};
@@ -61,7 +73,7 @@ function bildirimler(an, ufuk) {
   return l.sort((a, b) => a.gun.localeCompare(b.gun) || a.saat.localeCompare(b.saat) || sira(a) - sira(b));
 }
 function satir(x, an) {
-  const h = hal(x, an), oz = x.tur === 'ozel', alt = oz ? 'Senin eklediğin' : x.metin.replace(/\n+/g, ' · ');
+  const h = hal(x, an), oz = x.tur === 'ozel', alt = oz ? (x.kaynak === 'sohbet' ? 'Barbossa sohbetinden' : 'Senin eklediğin') : x.metin.replace(/\n+/g, ' · ');
   const sag = h.d === 'gitti' ? `<span class="rozet tamam">${ikon('tamam', 13)}Gitti</span>` : h.d === 'sirada' ? `<span class="soluk">${h.y || (x.degisti ? 'Yalnız bu gün' : tekrarYaz(x.tekrar, x.gun))}</span>` : `<span class="rozet uyari">${h.y}</span>`;
   return `<button type="button" class="kalem bil${oz ? ' ozel' : ''}" data-bil="${x.gun}|${esc(x.id)}"><span class="bil-saat">${nokta(x.saat)}</span><span class="esnek"><span class="ad">${esc(oz ? x.metin : x.baslik)}</span><span class="soluk">${esc(alt)}</span></span>${sag}</button>`;
 }
@@ -75,7 +87,7 @@ let izleyen = 0;
 export async function gorWebPush() {
   const gecerli = bekci();
   baslik('Web Push', { geri: false, alt: genisYazi('Telefonuna giden bütün bildirimler, tarih ve saat sırasıyla.'), eylem: `<button type="button" class="btn" id="bil-ekle">${ikon('arti', 17)}Bildirim ekle</button>` });
-  const [, c] = await Promise.all([yukle(), sb.from('push_abonelikleri').select('endpoint')]);
+  const [, c] = await Promise.all([yukle(), sb.from('push_abonelikleri').select('endpoint'), gidenOku()]);
   if (!gecerli()) return;
   const yenile = () => gorWebPush(), cihaz = c.error ? null : c.data.map((x) => cihazAdi(x.endpoint));
   $('#bil-ekle').onclick = () => bildirimFormu({}, yenile);
@@ -92,7 +104,7 @@ export async function gorWebPush() {
       ${gunler.map((g) => `<section class="bolum"><h2>${g === an.gun ? 'Bugün, ' : g === gunEkle(an.gun, 1) ? 'Yarın, ' : ''}${tamGun(g)}</h2><div class="liste">${l.filter((x) => x.gun === g).map((x) => satir(x, an)).join('')}</div></section>`).join('') || `<div class="bos">${S.suz === 'ozel' ? 'Eklediğin bildirim yok. Yukarıdaki artı düğmesiyle ekleyebilirsin.' : 'Önümüzdeki günlerde bu türden bir bildirim yok.'}</div>`}
       ${S.ufuk < 60 && (S.suz !== 'ozel' || ek.some((x) => x.tekrar)) ? '<div class="dugmeler"><button type="button" class="btn ikincil" id="bil-ileri">Sonraki iki haftayı da göster</button></div>' : ''}
       ${silinen.length ? `<section class="bolum"><h2>Sildiklerin</h2><div class="liste">${silinen.map((x, i) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">${esc(x.ad)}</span><span class="soluk" style="display:block">${esc(x.alt)}</span></span><button type="button" class="btn kucuk ikincil" data-geri="${i}">Geri al</button></div>`).join('')}</div></section>` : ''}
-      <p class="soluk" style="margin:12px 0 0">Zamanlayıcı 15 dakikada bir bakar, bildirim seçtiğin saatten en geç 15 dakika sonra gider.${son && !durgun ? ` Son bakış: ${nokta(son.slice(11))}.` : ''}${cihaz?.length ? ` Kayıtlı: ${esc(veBagla([...new Set(cihaz)].map((a) => { const n = cihaz.filter((b) => b === a).length; return n > 1 ? `${n} ${a}` : a; })))}.` : ''} Gidenler 30 gün listede kalır.</p>`;
+      <p class="soluk" style="margin:12px 0 0">Zamanlayıcı her dakika bakar, bildirim seçtiğin dakikada gider.${cihaz?.length ? ` Kayıtlı: ${esc(veBagla([...new Set(cihaz)].map((a) => { const n = cihaz.filter((b) => b === a).length; return n > 1 ? `${n} ${a}` : a; })))}.` : ''} Gidenler 30 gün listede kalır.</p>`;
     $('#bil-ac')?.addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; try { await bildirimAc(); } finally { b.disabled = false; if (gecerli()) yenile(); } });
     $$('[data-bsuz]').forEach((b) => (b.onclick = () => { S.suz = b.dataset.bsuz; ciz(); }));
     $('#bil-onceki')?.addEventListener('click', () => { S.onceki = !S.onceki; ciz(); });
@@ -106,10 +118,13 @@ export async function gorWebPush() {
   izleyen = setInterval(async () => {
     if (!gecerli()) { clearInterval(izleyen); return; }
     if (document.hidden || $('.modal-arka')) return;
-    const r = await sb.from('nakit_ayarlar').select('*').in('anahtar', ['bildirim_kaydi', 'bildirim_son']);
-    if (r.error || !gecerli() || $('.modal-arka') || r.data.every((x) => ayar(x.anahtar) === x.deger)) return;
+    const [r, degisti] = await Promise.all([sb.from('nakit_ayarlar').select('*').or(`anahtar.eq.bildirim_son,anahtar.like."${ON}*"`), gidenOku()]);
+    if (r.error || !gecerli() || $('.modal-arka')) return;
+    // Sohbetin az önce eklediği ya da sildiği de listeye yansır
+    const yeni = new Set(r.data.map((x) => x.anahtar)), giden = Object.keys(V.ayar).filter((k) => k.startsWith(ON) && !yeni.has(k)), fark = giden.length || r.data.some((x) => x.anahtar !== 'bildirim_son' && ayar(x.anahtar) !== x.deger);
+    giden.forEach((k) => delete V.ayar[k]);
     r.data.forEach((x) => (V.ayar[x.anahtar] = x));
-    ciz();
+    if (degisti || fark) ciz();
   }, 60000);
 }
 // Kapatılan program bildirimleri ve henüz vakti gelmemiş, tek gün için silinenler
@@ -125,7 +140,7 @@ function pencere(x, an, yenile) {
   const h = hal(x, an), p = program(x.id), kart = p ? null : kartlar().find((k) => k.id === x.id), seri = p ? ayar(p.ayar) !== 'yok' : !!kart, tekrarli = !!x.tekrar, bitti = h.d === 'gitti' || x.gun < an.gun;
   const icinde = x.tur === 'hatirlatma' && !bitti && !x.degisti ? gunKalemleri(x.gun) : [];
   const durum = h.d === 'gitti' ? `<b class="arti">Gitti</b>, saat ${nokta(x.kayit.z)}, ${x.kayit.n} cihaza` : h.d === 'gitmedi' ? `<b class="gec">Gitmedi.</b> ${esc(NEDEN(x.kayit))}.` : h.d === 'bekler' ? `<b class="gec">Henüz gitmedi.</b> ${x.kayit ? `${esc(NEDEN(x.kayit))}. ` : ''}15 dakikada bir yeniden deneniyor.` : '';
-  modal(`<h2>${esc(p ? p.ad : 'Senin eklediğin bildirim')}</h2><p class="soluk" style="margin:3px 0 0">${tamGun(x.gun)}, saat ${nokta(x.saat)} · ${tekrarYaz(x.tekrar, x.gun)}${x.degisti ? ' · yalnız bu gün değiştirildi' : ''}</p>
+  modal(`<h2>${esc(p ? p.ad : x.kaynak === 'sohbet' ? 'Barbossa sohbetinden gelen bildirim' : 'Senin eklediğin bildirim')}</h2><p class="soluk" style="margin:3px 0 0">${tamGun(x.gun)}, saat ${nokta(x.saat)} · ${tekrarYaz(x.tekrar, x.gun)}${x.degisti ? ' · yalnız bu gün değiştirildi' : ''}</p>
     <div class="bil-on"><b>${esc(x.baslik)}</b><span>${esc(x.metin)}</span></div>
     ${durum ? `<p style="margin:9px 0 0">${durum}</p>` : ''}${x.tur === 'kur' && !bitti ? '<p class="soluk" style="margin:9px 0 0">Rakamlar o an bankadan alınıp yazılır.</p>' : ''}
     ${icinde.length ? `<h3>İçindekiler</h3><div class="liste">${icinde.map((y) => kalemSatiri(y, false)).join('')}</div><p class="soluk" style="margin:5px 0 0">Birine dokunup ertele ya da kaç gün önce hatırlatacağını seç.${x.gun > an.gun ? ' O güne kadar ödenmeyenler de bildirime girer.' : ''}</p>` : ''}
@@ -153,16 +168,14 @@ const hataVer = (metin, alan) => { bildir(metin, true); return Object.assign(new
 // Tekrarlayan bildirimin ilk gideceği gün: bugünkü saati geçtiyse sıradaki gün
 const ilkGun = (y, an) => { const g = sonrakiGun(y, an.gun); return g === an.gun && y.saat <= an.saat ? sonrakiGun(y, gunEkle(an.gun, 1)) : g; };
 const gecti = (gun, saat, an) => gun < an.gun || (gun === an.gun && saat <= an.saat);
-const ceyrek = (s) => { const n = (Math.ceil(dakika(s) / 15) * 15) % 1440; return `${String(Math.floor(n / 60)).padStart(2, '0')}.${String(n % 60).padStart(2, '0')}`; };
-const araSaat = (s) => (dakika(s) % 15 ? ` Zamanlayıcı çeyrek saatlerde bakar, ${ceyrek(s)} gibi gider.` : '');
 function ozetle(y, an) {
   if (!y.gun || !y.saat) return '';
-  if (!y.tekrar) return gecti(y.gun, y.saat, an) ? 'Bu saat geçti, ileri bir saat seç.' : `${tamGun(y.gun)}, saat ${nokta(y.saat)}. Bir kez gider.${araSaat(y.saat)}`;
-  return `${tekrarYaz(y.tekrar, y.gun)}, saat ${nokta(y.saat)}. İlki ${gunYaz(ilkGun(y, an), an)}.${araSaat(y.saat)}`;
+  if (!y.tekrar) return gecti(y.gun, y.saat, an) ? 'Bu saat geçti, ileri bir saat seç.' : `${tamGun(y.gun)}, saat ${nokta(y.saat)}. Bir kez gider.`;
+  return `${tekrarYaz(y.tekrar, y.gun)}, saat ${nokta(y.saat)}. İlki ${gunYaz(ilkGun(y, an), an)}.`;
 }
 const goster = (m, k, acik) => { const a = $(`[data-alan="${k}"]`, m); if (a) a.hidden = !acik; };
 const kapsamAlani = (x, an) => ({ k: 'kapsam', l: 'Hangi günler için', t: 'secim', s: [['hep', tekrarYaz(x.tekrar, x.gun)], ['gun', `Yalnız ${gunYaz(x.gun, an)}`]] });
-const tekGunCanli = (x, y) => (y.saat ? `${tamGun(x.gun)}, saat ${nokta(y.saat)}. Öbür günler değişmez.${araSaat(y.saat)}` : '');
+const tekGunCanli = (x, y) => (y.saat ? `${tamGun(x.gun)}, saat ${nokta(y.saat)}. Öbür günler değişmez.` : '');
 // Yalnız tıklanan günü değiştirir: d her günkü hâlinden ayrılan alanlar
 async function tekGunYaz(x, y, d) {
   const an = istanbul();
@@ -192,7 +205,7 @@ export function bildirimFormu(kart = {}, sonra = () => {}, x = null) {
     else {
       if (!y.tekrar && gecti(y.gun, y.saat, s)) throw hataVer('Bu saat geçti, ileri bir saat seç', 'saat');
       const gun = !y.tekrar || (!yeni && y.gun < s.gun) ? y.gun : ilkGun(y, s); // eskiden başlamış tekrarın ilk günü yerinde kalır
-      const id = (await kayitYaz(ON, { _k: kart._k, mesaj, gun, saat: y.saat, tekrar: y.tekrar })).slice(ON.length);
+      const id = (await kayitYaz(ON, { _k: kart._k, mesaj, gun, saat: y.saat, tekrar: y.tekrar, ...(kart.kaynak ? { kaynak: kart.kaynak } : {}) })).slice(ON.length);
       if (!yeni && kart.gun !== gun && kayitVar(kart.gun, id) && !kayitVar(kart.gun, id).n) await istisnaYaz(kart.gun, id, 0); // gidememiş eski günü listeden kalkar
       if (!yeni && y.tekrar) await bugunGecti(id, y.saat, s);
       bildir(`${yeni ? 'Eklendi' : 'Kaydedildi'}. ${ozetle({ ...y, gun }, s).split('. ')[0]}`);
@@ -223,6 +236,6 @@ function programFormu(p, x, an, bitti, yenile) {
     const y = okuF(), gun = y.kapsam === 'gun';
     goster(m, 'yazi', gun);
     if ($('#f-yazi', m)) { $('#f-yazi', m).maxLength = 900; $('#f-yazi', m).rows = 6; }
-    $('#f-canli', m).textContent = gun ? tekGunCanli(x, y) : y.saat ? `Her gün, saat ${nokta(y.saat)}.${araSaat(y.saat)}` : '';
+    $('#f-canli', m).textContent = gun ? tekGunCanli(x, y) : y.saat ? `Her gün, saat ${nokta(y.saat)}.` : '';
   } });
 }

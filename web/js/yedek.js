@@ -80,9 +80,9 @@ export async function yedekOku(dosya) {
   const simdi = {}, fark = {};
   for (const [t] of TABLO) {
     if (!y[t]) continue;
-    const r = t === 'nakit_ayarlar' ? await sb.from(t).select('*').not('anahtar', 'like', 'gecmis:%') : await hepsiniGetir(t, '*', anahtar(t));
+    const r = t === 'nakit_ayarlar' ? await sb.from(t).select('*').not('anahtar', 'like', 'gecmis:%').not('anahtar', 'like', 'bildirim_giden:%') : await hepsiniGetir(t, '*', anahtar(t));
     hataVarsa(r.error);
-    const a = anahtar(t), atla = (x) => t === 'nakit_ayarlar' && /^(son_yedek|kur_ing|kur_tcmb|bildirim_son|bildirim_kaydi|bildirim_kuyrugu)$/.test(x.anahtar), var_ = new Map((simdi[t] = r.data).map((x) => [String(x[a]), x])), yedekte = new Set(y[t].map((x) => String(x[a])));
+    const a = anahtar(t), atla = (x) => t === 'nakit_ayarlar' && /^(son_yedek|kur_ing|kur_tcmb|bildirim_son|bildirim_kuyrugu)$|^bildirim_giden:/.test(x.anahtar), var_ = new Map((simdi[t] = r.data).map((x) => [String(x[a]), x])), yedekte = new Set(y[t].map((x) => String(x[a])));
     fark[t] = { ekle: y[t].filter((x) => !var_.has(String(x[a])) && !atla(x)), sil: r.data.filter((x) => !yedekte.has(String(x[a])) && !atla(x)),
       degis: y[t].filter((x) => var_.has(String(x[a])) && !atla(x)).map((x) => { const e = var_.get(String(x[a])), d = Object.keys(x).filter((k) => k in e && !SAYILMAZ.has(k) && !(t === 'kalem_fiyatlari' && k === 'fiyat') && !ayniMi(x[k], e[k])); return d.length ? { a: e[a], y: Object.fromEntries(d.map((k) => [k, !bos(x[k]) ? x[k] : typeof e[k] === 'string' && !GUN_ALANI.has(k) && t !== 'nakit_ayarlar' ? '' : null])) } : null; }).filter(Boolean) };
   }

@@ -53,7 +53,7 @@ export function hatirlatmaBildirimi(q, gun, bugun = gun) {
 }
 
 // Bir günün bütün bildirimleri, saat sırasıyla.
-// v: { ayar(anahtar), kuyruk, kartlar: eklenenler [{ id, mesaj, gun, saat, tekrar: '' | 'gun' | 'hafta' }], istisna: { gün: { id: 0 (o gün silindi) ya da { saat, metin } (yalnız o gün değişti) } } }
+// v: { ayar(anahtar), kuyruk, kartlar: eklenenler [{ id, mesaj, gun, saat, tekrar: '' | 'gun' | 'hafta', kaynak: 'sohbet' ise Barbossa sohbetinden geldi }], istisna: { gün: { id: 0 (o gün silindi) ya da { saat, metin } (yalnız o gün değişti) } } }
 export function gunPlani(gun, v, bugun = gun) {
   const l = [], ist = v.istisna?.[gun] ?? {};
   for (const p of PROGRAM) {
@@ -61,7 +61,7 @@ export function gunPlani(gun, v, bugun = gun) {
     if (saat === 'yok' || (p.id === 'h' && !h)) continue;
     l.push({ id: p.id, tur: p.tur, gun, saat, tekrar: 'gun', baslik: h ? h.baslik : p.ad, metin: h ? h.metin : 'ING alış, Merkez Bankası satış', sayi: h ? h.sayi : 0, silindi: false, degisti: false });
   }
-  for (const k of v.kartlar ?? []) if (k.gun && k.saat && sonrakiGun(k, gun) === gun) l.push({ id: k.id, tur: 'ozel', gun, saat: k.saat, tekrar: k.tekrar || '', baslik: 'Hatırlatma', metin: k.mesaj || '', sayi: 0, silindi: false, degisti: false });
+  for (const k of v.kartlar ?? []) if (k.gun && k.saat && sonrakiGun(k, gun) === gun) l.push({ id: k.id, tur: 'ozel', gun, saat: k.saat, tekrar: k.tekrar || '', baslik: 'Hatırlatma', metin: k.mesaj || '', sayi: 0, silindi: false, degisti: false, kaynak: k.kaynak || '' });
   return l.map((x) => {
     const d = ist[x.id];
     if (d === 0) return { ...x, silindi: true };

@@ -119,7 +119,7 @@ export async function yukle() {
   if (V.h && sonOkuma.yazma === gezinti.yazma && Date.now() - sonOkuma.zaman < 30000) { hesapla(); return; }
   const yazma = gezinti.yazma;
   const [a, s, p, h, m] = await Promise.all([
-    sb.from('nakit_ayarlar').select('*').not('anahtar', 'like', 'gecmis:%').limit(1000),
+    sb.from('nakit_ayarlar').select('*').not('anahtar', 'like', 'gecmis:%').not('anahtar', 'like', 'bildirim_giden:%').limit(1000),
     sb.from('siparisler').select('*').order('sira').order('id'),
     hepsiniGetir('nakit_plan'),
     hepsiniGetir('nakit_hareketleri'),
