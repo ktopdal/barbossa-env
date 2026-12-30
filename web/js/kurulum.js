@@ -12,8 +12,9 @@ const destek = () => 'serviceWorker' in navigator && 'PushManager' in window && 
 const KAPALI = 'barbossa-bildirim-kapali';
 const kapaliMi = () => { try { return localStorage.getItem(KAPALI) === '1'; } catch { return false; } };
 const kapaliYaz = (d) => { try { if (d) localStorage.setItem(KAPALI, '1'); else localStorage.removeItem(KAPALI); } catch { /* depolama kapalı */ } };
+let kayitsiz = false; // izin var ama telefon kaydolamadı
 // Telefonda bildirim açılmadıysa ana panel hatırlatır (bilgisayarda söylemez)
-export const bildirimYok = () => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches && !kapaliMi() && !('Notification' in window && Notification.permission === 'granted');
+export const bildirimYok = () => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches && !kapaliMi() && (kayitsiz || !('Notification' in window && Notification.permission === 'granted'));
 
 export async function gorKurulum() {
   const gecerli = bekci(), yon = yonetici();
@@ -63,14 +64,22 @@ async function pushAc(gorunur = false) {
     const izin = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (izin !== 'granted') { if (gorunur) bildir('Bildirim izni verilmedi', true); return false; }
     const reg = await navigator.serviceWorker.ready;
-    const ab = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID_PUBLIC_KEY) }));
-    const j = ab.toJSON();
-    await sb.from('push_abonelikleri').delete().eq('endpoint', j.endpoint);
+    const eski = await reg.pushManager.getSubscription();
+    if (eski) {
+      // Kaydı duruyorsa iş tamam. Sunucu, telefonun servisi "bu abonelik bitti" (404, 410) deyince kaydı siler; ölü abonelik geri yazılmasın, yenisi alınsın
+      const { data, error } = await sb.from('push_abonelikleri').select('id').eq('endpoint', eski.endpoint);
+      if (error) throw error;
+      if (data.length) { kayitsiz = false; return true; }
+      await eski.unsubscribe().catch(() => {});
+    }
+    const j = (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID_PUBLIC_KEY) })).toJSON();
     const { error } = await sb.from('push_abonelikleri').insert({ kullanici_id: D.ben.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
     if (error && !/duplicate/i.test(error.message)) throw error;
+    kayitsiz = false;
     return true;
   } catch (e) {
     console.error(e);
+    kayitsiz = Notification.permission === 'granted';
     if (gorunur) bildir('Bildirim açılamadı: ' + e.message, true);
     return false;
   }
@@ -89,7 +98,7 @@ async function dene() {
   let m = error.message; try { m = (await error.context.json()).hata || m; } catch { /* gövdesi yok */ }
   bildir('Deneme gönderilemedi: ' + m, true);
 }
-// İzin zaten verildiyse aboneliği sessizce bu kullanıcıya bağla
+// Program açılınca, izin zaten verildiyse: kaydı silinmiş ya da kaybolmuş telefon kendiliğinden yeniden kaydolur
 export function pushSessizYenile() {
   if (destek() && Notification.permission === 'granted' && !kapaliMi()) pushAc(false);
 }

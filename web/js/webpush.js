@@ -94,7 +94,7 @@ export async function gorWebPush() {
   const ciz = () => {
     const an = istanbul(), hepsi = bildirimler(an, S.ufuk), sec = (x) => !S.suz || x.tur === S.suz;
     // Önceki günler kapalıyken de gitmemiş olan kendi bildirimleri görünür
-    const eski = hepsi.filter((x) => x.gun < an.gun && sec(x)), l = hepsi.filter((x) => sec(x) && (x.gun >= an.gun || S.onceki || (x.tur === 'ozel' && !x.kayit?.n))), gizlenen = eski.filter((x) => !l.includes(x)).length;
+    const eski = hepsi.filter((x) => x.gun < an.gun && sec(x)), l = hepsi.filter((x) => sec(x) && (x.gun >= an.gun || S.onceki || (x.tur === 'ozel' && !x.kayit?.n && x.kayit?.k !== 'simdi'))), gizlenen = eski.filter((x) => !l.includes(x)).length;
     const gunler = [...new Set(l.map((x) => x.gun))], ek = hepsi.filter((x) => x.tur === 'ozel' && x.gun >= an.gun), silinen = silinenler(an);
     const son = oku('bildirim_son').c, durgun = son && (Date.parse(`${an.gun}T${an.saat}Z`) - Date.parse(`${son.replace(' ', 'T')}Z`)) / 6e4 > 40;
     icerik.innerHTML = `${cihaz && (!cihaz.length || bildirimYok()) ? `<div class="kart bil-uyari"><b>${cihaz.length ? 'Bu telefona bildirim gelmiyor.' : 'Kayıtlı telefon yok, bildirimler hiçbir yere gitmez.'}</b><p class="soluk" style="margin:3px 0 9px">${dokunmatik ? 'Düğmeye bas, telefon izin sorunca izin ver. Bir kez yapman yeter, hemen bir deneme bildirimi gelir.' : 'Programı telefonunda aç, menünün altındaki Diğer APP içinden Web Push\'a gir ve "Bildirimleri aç" düğmesine bas. Bir kez yapman yeter.'}</p><button type="button" class="btn ${dokunmatik ? '' : 'ikincil'}" id="bil-ac">${dokunmatik ? 'Bildirimleri aç' : 'Bu bilgisayarda aç'}</button></div>` : ''}
