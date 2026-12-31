@@ -23,7 +23,7 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `web/js/bilgi.js`, `ozet.js`, `ozetbelge.js` | Müşteri özeti: 15 günde bir giden PDF. İlk sayfa yapım ve hesap; kişiselleştirme ve opsiyon girildiyse arkasında onların sayfaları. `tuval.js` aynı sayfaları ekranda çizer, `web/img/hazir/` modelin hazır fotoğrafları |
 | `web/js/secim.js`, `kisisel.js`, `opsiyon.js` | Müşterinin seçimleri (`#/secim/<sipariş>`): gövde rengi, mobilya, dört döşeme alanı, tik, zemin, tezgâh; opsiyonlar ve satın alma listesine girişleri |
 | `web/js/secenek.js`, `gorsel.js` | Sitedeki Tasarla sayfasının renk, ahşap ve kumaş listesi (fiyatsız); teknenin seçilen renklerdeki fotoğrafı. Fotoğraf katmanları `barbossa.com.tr/assets/configure/` altından okunur |
-| `web/js/belge.js` | İmzalı belgeler: sözleşme, motor sözleşmesi, opsiyon sözleşmesi. Sayfa sayfa fotoğraf ya da PDF; kapalı depoda durur, tek PDF olarak verilir. PDF okumak için `web/js/vendor/pdfjs/` (Apache 2.0) yalnız gerekince iner |
+| `web/js/belge.js` | İmzalı belgeler: sözleşme, motor sözleşmesi, opsiyon sözleşmesi. Sayfa sayfa fotoğraf ya da PDF; kapalı depoda durur, tek PDF olarak verilir. Silinen sayfanın dosyası da silinir (`0006_belge_silme.sql`). PDF okumak için `web/js/vendor/pdfjs/` (Apache 2.0) yalnız gerekince iner |
 | `web/js/deneme.js` | Deneme siparişi: satırları sipariş ve para tablolarına hiç yazılmaz, `nakit_ayarlar` içinde `deneme:<no>:…` kartları olarak durur. Sayfası açıkken yazmalar bu kartlara çevrilir |
 | `web/js/kur.js`, `kurulum.js` | Finans > Kurlar (ING alış, Merkez Bankası satış); telefona kurulum ve bildirimleri açma |
 | `web/js/kanal.js` | Diğer APP > Kanal Oran APP: satış kanallarında fiyat ve net hesabı |

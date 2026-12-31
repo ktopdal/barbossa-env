@@ -3,6 +3,7 @@ import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, sayiOku, sayiYaz, sa
 import { V, denemeMi, denemeSil, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
 import { tedarikciSec } from './tedarikci.js';
 import { duzenliPenceresi } from './duzenli.js';
+import { belgeleriSil } from './belge.js';
 
 // Alan: { k, l, t: 'sayi'|'tarih'|'secim'|'uzun'|'onay'|'ted' (tedarikçi seçimi), s: seçenekler, sayi: seçilen değer sayıdır, zorunlu, ipucu, yan: sonraki alanla yan yana, ek: "Ayrıntılar" altında }
 export function formModal(baslikMetni, alanlar, kayit, kaydet, sil, { alt = '', hazir, dugme = 'Kaydet', silYazi = 'Sil', silSor = 'Silinsin mi? Değişiklik geçmişinden geri alabilirsin.' } = {}) {
@@ -278,12 +279,12 @@ export function tekneFormu(s, sonra, silinince) {
     hataVarsa((await sb.from('siparisler').update(y).eq('id', s.id)).error);
     bildir('Kaydedildi'); sonra();
   }, async () => {
-    if (denemeMi(s)) { await denemeSil(s.id); bildir('Deneme silindi'); silinince(); return; }
+    if (denemeMi(s)) { await belgeleriSil(s.id); await denemeSil(s.id); bildir('Deneme silindi'); silinince(); return; }
     if (V.hareket.some((h) => h.siparis_id === s.id)) { bildir('Bu siparişe işlenmiş para hareketleri var; önce onları sil ya da başka tekneye taşı.', true); throw new Error('hareketi var'); }
     if (V.maliyet.some((m) => m.siparis_id === s.id && m.kapsam === 'satinalma') && !confirm('Bu teknenin satın alma fişleri de silinecek. Devam edilsin mi?')) throw new Error('vazgeçildi');
     hataVarsa((await sb.from('nakit_plan').delete().eq('siparis_id', s.id)).error); // yoksa taksitler sahipsiz kalıp nakit planında beklemeye devam ederdi
     hataVarsa((await sb.from('siparisler').delete().eq('id', s.id)).error); bildir('Silindi'); silinince();
-  }, denemeMi(s) ? { silYazi: 'Denemeyi sil', silSor: 'Deneme siparişi; taksitleri, satın almaları ve seçimleriyle birlikte silinsin mi? Gerçek kayıtlara dokunulmaz.' } : { silSor: 'Sipariş, taksitleri ve üretim satırlarıyla birlikte silinsin mi?' });
+  }, denemeMi(s) ? { silYazi: 'Denemeyi sil', silSor: 'Deneme siparişi; taksitleri, satın almaları, seçimleri ve belgeleriyle birlikte silinsin mi? Gerçek kayıtlara dokunulmaz.' } : { silSor: 'Sipariş, taksitleri ve üretim satırlarıyla birlikte silinsin mi?' });
 }
 
 // ------------------------------------------------------------------ maliyet kalemi

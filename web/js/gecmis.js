@@ -77,8 +77,8 @@ function birlestir(l) {
   for (const x of l) { const a = `${x.ne}|${x.yer || ''}`; if (!g.has(a)) g.set(a, { ...x, adlar: [] }); const y = g.get(a); if (x.ad && !y.adlar.includes(x.ad)) y.adlar.push(x.ad); }
   return [...g.values()].map((x) => ({ yazi: `${x.ne}${x.adlar.length ? `: ${x.adlar.length > 5 ? `${x.adlar.slice(0, 4).join(', ')} ve ${x.adlar.length - 4} tane daha` : x.adlar.join(', ')}` : ''}`, yer: x.yer, git: x.git }));
 }
-// Sipariş ve liste silmek ya da açmak, bağlı kayıtları da etkilediği için buradan geri alınmaz
-const alinabilir = (k) => !k.g && k.t !== 'yedek' && k.l.length === k.n && !(['siparisler', 'sayfalar', 'urun_gruplari'].includes(k.t) && k.i !== 'degis');
+// Sipariş ve liste silmek ya da açmak, bağlı kayıtları da etkilediği için buradan geri alınmaz. Belgeler de: silinen sayfanın dosyası depodan gittiği için kaydı geri gelse de açılmaz
+const alinabilir = (k) => !k.g && k.t !== 'yedek' && k.l.length === k.n && !(k.t === 'nakit_ayarlar' && k.l.some((x) => /^belge:/.test(x.k))) && !(['siparisler', 'sayfalar', 'urun_gruplari'].includes(k.t) && k.i !== 'degis');
 async function geriAl(k) {
   const a = anahtarAlani(k.t);
   if (k.i === 'ekle') hataVarsa((await sb.from(k.t).delete().in(a, k.l.map((x) => x.k))).error);
