@@ -3,6 +3,8 @@ import { sb, D, $, $$, icerik, esc, ikon, adetFmt, baslik, bekci, bildir, hataVa
 import { V, yukle, kalemAyir, dv, gunAy, sipAd, bugun, gunEkle, katAdi, ayYaz, notMetni, SIKLIK, PLAN_DURUM } from './veri.js';
 import { anahtarAlani } from './gunluk.js';
 import { ASAMA } from './musteri.js';
+import { secimFarki } from './kisisel.js';
+import { BELGE } from './belge.js';
 
 const ALAN = { ad: 'Ad', model: 'Model', motor: 'Motor', sozlesme_bedeli: 'Sözleşme', onceden_alinan: 'Önceden alınan', acilis_alacagi: 'Başlangıç alacağı', teslim_hedefi: 'Teslim', notlar: 'Not', acilis_notu: 'Açılış notu', motor_maliyeti: 'Motor alış fiyatı', para_birimi: 'Para birimi',
   kalem: 'Adı', karsi_taraf: 'Kime ya da kimden', tutar: 'Tutar', doviz: 'Para birimi', vade: 'Gün', tarih: 'Tarih', kategori: 'Tür', kanal: 'Nereden', belge: 'Belge', siparis_id: 'Tekne', sozlesme_dovizinde: 'Euro karşılığı', durum: 'Durum', ozel_kur: 'Özel kur', yon: 'Yön',
@@ -62,6 +64,9 @@ function anlat(k) {
     if (a === 'bildirim_istisna') return { ne: 'Telefon bildirimi tek gün için değişti', ad: '', bolum: 'ayar', git: '#/app/bildirim', duz: true };
     if (a === 'app:kanal') return { ne: 'Satış kanalı oranları değişti', ad: '', bolum: 'ayar', git: '#/app/kanal', duz: true };
     if (/^bilgi:/.test(a)) { const r = json((x.s || x.o || {}).deger); return { ne: sil ? 'Müşteri özeti kaydı silindi' : r.yol === 'elle' ? 'Müşteriye elden bilgi verildi' : ekle ? 'Müşteri özeti gönderildi' : 'Müşteri özeti yeniden gönderildi', ad: [r.ad, r.no && `${r.no}. bilgilendirme`].filter(Boolean).join(', '), yer: sipAd(Number(a.split(':')[1])), bolum: 'kisi', git: `#/ozet/${a.split(':')[1]}`, duz: true }; }
+    if (/^deneme:/.test(a)) return { ne: `Deneme siparişi ${sil ? 'silindi' : 'açıldı'}`, ad: k.l.map((y) => (/:siparisler:/.test(y.k) ? json((y.s || y.o || {}).deger).ad : '')).filter(Boolean).join(', '), bolum: 'siparis', git: '#/siparisler', duz: true };
+    const sec = a.match(/^(opsiyon|kisisel|belge):(\d+)(?::(\w+))?/);
+    if (sec) return { ne: sec[1] === 'belge' ? `${BELGE[sec[3]] || 'Belge'} ${sil ? 'silindi' : ekle ? 'yüklendi' : 'değişti'}` : `${sec[1] === 'opsiyon' ? 'Müşterinin opsiyonları' : 'Kişiselleştirme'} ${sil ? 'silindi' : 'değişti'}`, ad: k.l.map((y) => secimFarki(sec[1], json(y.o?.deger), json(y.s?.deger))).filter(Boolean).join('; '), yer: sipAd(Number(sec[2])), bolum: 'siparis', git: sec[1] === 'belge' ? `#/tekne/${sec[2]}` : `#/secim/${sec[2]}${sec[1] === 'opsiyon' ? '/opsiyon' : ''}`, duz: true };
     return { ne: 'Ayar değişti', ad: { bilgi_gun: 'müşteri özetinin aralığı', bildirim_sabah: 'sabah bildiriminin saati', bildirim_ogle: 'öğle bildiriminin saati', bildirim_hatirlatma: 'ödeme ve alacak hatırlatmasının saati', hatirlat_gun: 'hatırlatmanın kaç gün önce başlayacağı', kabuk_notlari: 'kabuk notları', motor_notlari: 'motor notları', kur_eur: 'euro plan kuru', kur_usd: 'dolar plan kuru', satinalmaci_tel: 'satın almacının telefonu', satinalmaci_eposta: 'satın almacının e-postası', kasa_kesim: 'kasanın sayıldığı gün', kart_gun: 'kart ekstresinin günü', plan_sonu: 'plan sonu' }[a] || a.replace(/_/g, ' '), bolum: 'ayar', git: '#/ayarlar' };
   }
   return { ne: `${{ sayfalar: 'Malzeme listesi', sayfa_notlari: 'Liste notu', paketler: 'Paket', urun_gruplari: 'Ürün grubu' }[k.t] || k.t} ${ne}`, ad: b.ad || b.kalem || '', bolum: 'envanter', git: '#/envanter' };

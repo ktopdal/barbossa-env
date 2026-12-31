@@ -1,4 +1,4 @@
-// Barbossa ERP - müşteri özeti: müşteriye 15 günde bir giden tek sayfalık PDF. Not ve fotoğraf sorar, gönderileni saklar.
+// Barbossa ERP - müşteri özeti: müşteriye 15 günde bir giden PDF. İlk sayfa yapım ve hesap, kişiselleştirme ve opsiyon girildiyse arkasında onların sayfaları. Not ve fotoğraf sorar, gönderileni saklar.
 import { sb, D, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, dosyaMetni, indir, genisYazi, ekSi } from './ortak.js';
 import { V, yukle, tekneOzeti, kayitYaz, kayitSil, bittiMi, yapiliyor, isoGun, gunAy, bugun, gunEkle, dv } from './veri.js';
 import { siparisMusterisi, musteriFormu, stokMu } from './musteri.js';
@@ -6,7 +6,10 @@ import { tekneFormu, paraGirisi } from './formlar.js';
 import { hazirYaz, sonrakiDurum, durumAdi, gunYazisi, gunFormu } from './tekne.js';
 import { telRakam } from './tedarikci.js';
 import { gunluksuz } from './gunluk.js';
-import { bilgiler, bilgiDurumu, bilgilendirmeler, bilgiYazisi, bilgiAraligi, ozetVerisi } from './bilgi.js';
+import { GORUNUM, tekneResmi, numuneResmi, jpeg, kapakYap } from './gorsel.js';
+import { girildi } from './kisisel.js';
+import { opsiyonlar } from './opsiyon.js';
+import { bilgiler, bilgiDurumu, bilgilendirmeler, bilgiYazisi, bilgiAraligi, ozetVerisi, gorunumPayla, ilkSayfaGorunumleri, butunGorunumler } from './bilgi.js';
 
 const EN_COK = 3, DEPO = 'talep-fotolari'; // fotoğraflar usta taleplerinin kapalı deposunda durur
 const dokunmatik = () => matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /iPhone|iPad|Android|Macintosh/.test(navigator.userAgent)); // klavyeli iPad de
@@ -27,7 +30,7 @@ async function siteResmi(ad) {
   return kapaklar.get(ad);
 }
 // Yüklenmeyen fotoğrafların yerine modelin hazır fotoğrafları girer (img/hazir); her bilgilendirmede sıradaki üçlü
-const HAZIR = { sky: 9, alya: 6, fly: 3 }, HZ = 'hazir:';
+const HAZIR = { sky: 9, alya: 6, fly: 3 }, HZ = 'hazir:', KS = 'kisi:'; // kisi: müşterinin seçtiği renklerdeki görünüm
 async function hazirAl(model, no) {
   const k = modelKodu(model), bas = k ? ((no - 1) * EN_COK) % HAZIR[k] : 0;
   const l = k ? await Promise.all(Array.from({ length: EN_COK }, async (_, i) => { const ad = `${k}-${bas + i + 1}`, r = await siteResmi(`hazir/${ad}`); return r && { hazir: HZ + ad, u: `img/hazir/${ad}.jpg`, alt: `${model}, tanıtım fotoğrafı`, r }; })) : [];
@@ -44,19 +47,30 @@ async function fotoOku(dosya) {
   } finally { URL.revokeObjectURL(u); }
 }
 const fotoKur = async (f) => { const oge = await resimAc(f.d); return { d: f.d, alt: f.alt || '', r: { oge, en: oge.naturalWidth, boy: oge.naturalHeight, veri: (await belgeKur()).cozumle(f.d.split(',')[1]) } }; };
-const resimleri = (kapak, foto) => ({ ...(kapak ? { kapak } : {}), ...Object.fromEntries(foto.map((f, i) => [`foto${i}`, f.r])) });
-const ciz = (p, v, kapak, foto) => { for (const [k, r] of Object.entries(resimleri(kapak, foto))) p.resimEkle(k, r); return B.belgeCiz(p, { ...v, foto: foto.map((f) => ({ alt: f.alt })) }); };
+// Kişiselleştirme sayfasının fotoğrafları (g:…), numuneleri (s:…) ve seçilen renkte kapak. Sitemizden okunur; açılamayan fotoğraf mektupta yer almaz
+async function kisiResimleri(v, ilk = []) {
+  const k = v.kisi, y = {};
+  if (!k) return { r: y, eksik: false };
+  const g = [...new Set([...(k.f || []), ...ilk, ...(k.e || [])])], n = [...new Set(k.l.map((x) => x.g).filter(Boolean))];
+  const isler = [...g.map((x, i) => async () => { const c = await tekneResmi(x, k.r, !i || x === 'top' ? 1400 : 960).catch(() => null); if (!c) return; y[`g:${x}`] = await jpeg(c); if (!i && v.renk) y.kapak = await jpeg(kapakYap(c, v.model), 0.88); }),
+    ...n.map((x) => async () => { const r = await numuneResmi(x).catch(() => null); if (r) y[`s:${x}`] = r; })];
+  await Promise.all([0, 1, 2].map(async () => { while (isler.length) await isler.shift()(); })); // üçer üçer: telefonun belleği dolmasın
+  return { r: y, eksik: [...g.map((x) => `g:${x}`), ...n.map((x) => `s:${x}`)].some((x) => !y[x]) };
+}
+const resimleri = (kapak, foto, ek) => ({ ...(kapak ? { kapak } : {}), ...ek, ...Object.fromEntries(foto.map((f, i) => [`foto${i}`, f.r])) });
+const ciz = (p, v, kapak, foto, ek = {}) => { for (const [k, r] of Object.entries(resimleri(kapak, foto, ek))) p.resimEkle(k, r); return B.belgeCiz(p, { ...v, foto: foto.map((f) => ({ alt: f.alt })) }); };
 // Barbossa_Sky_11_Ayse_2026-12-30_0915.pdf
-function pdfYap(v, kapak, foto) {
-  const p = new B.Pdf({ baslik: `${v.model}, ${v.ad}: ${gunAy(v.gun, true)} bilgilendirmesi`, yazilar: B.yazilar }), r = ciz(p, v, kapak, foto), t = new Date(), iki = (n) => String(n).padStart(2, '0');
+function pdfYap(v, kapak, foto, ek) {
+  const p = new B.Pdf({ baslik: `${v.model}, ${v.ad}: ${gunAy(v.gun, true)} bilgilendirmesi`, yazilar: B.yazilar }), r = ciz(p, v, kapak, foto, ek), t = new Date(), iki = (n) => String(n).padStart(2, '0');
   return { ...r, dosya: new File([p.blob()], `Barbossa_${dosyaMetni(v.model)}_${dosyaMetni(v.ad)}_${v.gun}_${iki(t.getHours())}${iki(t.getMinutes())}.pdf`, { type: 'application/pdf' }) };
 }
 // Eski bir bilgilendirme, o gün ne yazdıysa öyle yeniden çizilir
 async function eskiyiAc(r) {
   await belgeKur();
-  const [kapak, ...foto] = await Promise.all([kapakAl(r.v.model), ...(r.foto || []).map(async (yol, i) => { try { if (!yol) return null; const alt = r.v.foto?.[i]?.alt; if (yol.startsWith(HZ)) { const z = await siteResmi(`hazir/${yol.slice(HZ.length)}`); return z && { alt, r: z }; } const x = await sb.storage.from(DEPO).download(yol); if (x.error) return null; const d = await new Promise((ok) => { const o = new FileReader(); o.onload = () => ok(o.result); o.readAsDataURL(x.data); }); return await fotoKur({ d, alt }); } catch { return null; } })]);
-  const { dosya } = pdfYap(r.v, kapak, foto.filter(Boolean));
-  if (foto.some((f) => !f)) bildir('Fotoğrafların bir kısmı açılamadı', true);
+  const ek = await kisiResimleri(r.v, (r.foto || []).filter((x) => x?.startsWith(KS)).map((x) => x.slice(KS.length)));
+  const [kapak, ...foto] = await Promise.all([kapakAl(r.v.model), ...(r.foto || []).map(async (yol, i) => { try { if (!yol) return null; const alt = r.v.foto?.[i]?.alt; if (yol.startsWith(KS)) { const z = ek.r[`g:${yol.slice(KS.length)}`]; return z && { alt, r: z }; } if (yol.startsWith(HZ)) { const z = await siteResmi(`hazir/${yol.slice(HZ.length)}`); return z && { alt, r: z }; } const x = await sb.storage.from(DEPO).download(yol); if (x.error) return null; const d = await new Promise((ok) => { const o = new FileReader(); o.onload = () => ok(o.result); o.readAsDataURL(x.data); }); return await fotoKur({ d, alt }); } catch { return null; } })]);
+  const { dosya } = pdfYap(r.v, kapak, foto.filter(Boolean), ek.r);
+  if (ek.eksik || foto.some((f) => !f)) bildir('Fotoğrafların bir kısmı açılamadı', true);
   if (paylasilir(dosya)) { try { await navigator.share({ files: [dosya] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   indir(dosya); bildir('PDF indi');
 }
@@ -70,7 +84,7 @@ function taslakYaz(id, S) { try { if (S.not || S.foto.length || !S.hazir) localS
 export async function gorOzet(id) {
   if (id) return hazirla(Number(id));
   const gecerli = bekci();
-  baslik('Müşteri özetleri', { alt: genisYazi(`Her müşteriye ${bilgiAraligi()} günde bir tek sayfalık özet gider.`) });
+  baslik('Müşteri özetleri', { alt: genisYazi(`Her müşteriye ${bilgiAraligi()} günde bir özet gider.`) });
   await yukle();
   if (!gecerli()) return;
   const l = bilgilendirmeler();
@@ -110,7 +124,11 @@ async function hazirla(id) {
   const s = V.siparisler.find((x) => x.id === id), kim = s && siparisMusterisi(s.id);
   const T = taslakOku(id), S = { not: T.not || '', hazir: T.hazir !== false, foto: (await Promise.all((T.foto || []).slice(0, EN_COK).map((f) => fotoKur(f).catch(() => null)))).filter(Boolean), acik: null };
   const [kapak, hazir] = await Promise.all([kapakAl(s?.model), s ? hazirAl(s.model, ozetVerisi(s).v.no) : []]);
-  const fotolar = () => [...S.foto, ...(S.hazir ? hazir.slice(0, EN_COK - S.foto.length) : [])]; // önce yüklenenler, kalan kutulara hazırlar
+  // Önce yüklenenler, kalan kutulara hazırlar; renkler seçildiyse hazırların yerini müşterinin kendi teknesi alır
+  let ek = {};
+  const kendisi = () => ilkSayfaGorunumleri(s.model).filter((g) => ek[`g:${g}`]).map((g) => ({ hazir: KS + g, u: ek[`g:${g}`].oge.toDataURL('image/jpeg', 0.7), alt: GORUNUM[g][0], r: ek[`g:${g}`] }));
+  let kendi = [];
+  const fotolar = () => [...S.foto, ...(S.hazir ? (kendi.length ? kendi : hazir).slice(0, EN_COK - S.foto.length) : [])];
   if (!gecerli()) return;
   if (!s || stokMu(s) || !kim) { icerik.innerHTML = `<div class="bos">${s ? 'Bu tekne stok için yapılıyor, müşterisi yok.' : 'Sipariş bulunamadı.'} <a href="#/ozet">Müşteri özetlerine dön</a></div>`; return; }
   const ustYazi = () => `<a href="#/tekne/${s.id}">${esc(s.ad)}</a>. ${bilgiYazisi(bilgiDurumu(s))}.${diger.length ? ` Diğer teknesi: ${diger.map((x) => `<a href="#/ozet/${x.id}">${esc(x.ad)}</a>`).join(', ')}` : ''}`;
@@ -127,15 +145,16 @@ async function hazirla(id) {
         <input type="file" id="oz-kamera" accept="image/*" capture="environment" hidden><input type="file" id="oz-galeri" accept="image/*" multiple hidden></section>
       <section class="kart"><div class="satir"><span class="esnek"><b>${esc(kim.ad)}</b><span class="soluk" style="display:block">Belgede adı böyle yazar. ${kim.kayit?.tel ? esc(kim.kayit.tel) : 'Telefonu yazılı değil.'}</span></span><button type="button" class="btn ikincil kucuk" id="oz-kisi">${kim.kayit ? 'Düzenle' : 'Bilgilerini yaz'}</button></div></section>
       <div id="oz-gitti"></div><div id="oz-eski" class="yalniz-genis"></div></div>
-    <div class="ozet-sag"><button type="button" class="ozet-kagit" id="oz-kagit" aria-label="Önizlemeyi büyüt"><canvas id="oz-tuval"></canvas></button><div class="soluk" style="text-align:center;margin-top:6px">Müşteriye giden sayfa. Büyütmek için dokun.</div></div><div class="dar-liste" id="oz-eski-dar"></div></div>
+    <div class="ozet-sag"><button type="button" class="ozet-kagit" id="oz-kagit" aria-label="Önizlemeyi büyüt"></button><div class="soluk" id="oz-alt" style="text-align:center;margin-top:6px"></div></div><div class="dar-liste" id="oz-eski-dar"></div></div>
     <div class="ozet-bar">${telefonda ? `<button type="button" class="btn" data-paylas>${ikon('gonder', 18)}Müşteriye gönder</button>` : ''}<button type="button" class="btn ${telefonda ? 'ikincil' : ''}" data-indir>${ikon('indir', 18)}${telefonda ? 'İndir' : 'PDF indir'}</button></div>`;
 
   let son = null, bekler = 0;
-  const veri = () => ozetVerisi(s, { not: S.not });
+  const veri = () => { const x = ozetVerisi(s, { not: S.not }), k = x.v.kisi; if (k) Object.assign(k, gorunumPayla(s.model, fotolar().filter((f) => f.hazir?.startsWith(KS)).map((f) => f.hazir.slice(KS.length)), !!x.v.ops)); return x; };
   const onizle = () => {
     if (!gecerli()) return;
-    const c = $('#oz-tuval'), p = new B.Tuval(c, Math.min(1900, Math.max(1190, $('#oz-kagit').clientWidth * (devicePixelRatio || 1))), B.yazilar);
-    son = ciz(p, veri().v, kapak, fotolar()); $('#oz-not-uyari').hidden = !son.notKesildi;
+    const kagit = $('#oz-kagit'), p = new B.Tuval(kagit, Math.min(1900, Math.max(1190, kagit.clientWidth * (devicePixelRatio || 1))), B.yazilar);
+    son = ciz(p, veri().v, kapak, fotolar(), ek); p.bitir(); $('#oz-not-uyari').hidden = !son.notKesildi;
+    $('#oz-alt').textContent = p.no > 1 ? `Müşteriye giden ${p.no} sayfa. Büyütmek için dokun.` : 'Müşteriye giden sayfa. Büyütmek için dokun.';
   };
   const degisti = (ms = 250) => { clearTimeout(bekler); bekler = setTimeout(() => { taslakYaz(id, S); onizle(); }, ms); };
 
@@ -146,8 +165,9 @@ async function hazirla(id) {
     if (!s.teslim_hedefi) l.push(['siparis', 'Teslim günü yazılmadı', 'Belgede "Belirlenecek" yazar.', 'Yaz']);
     if (Math.abs(t.fark) >= 1) l.push(['siparis', 'Sözleşme ile alınan ve kalan tutmuyor', `${dv(Math.abs(t.fark), s.para_birimi)} fark var, düzeltmeden gönderme.`, 'Düzelt']);
     if (t.geciken) l.push(['para', `${dv(t.geciken, s.para_birimi)} ödemenin günü geçti`, 'Belgede kırmızı görünür. Para geldiyse önce tahsilatı gir.', 'Tahsilat gir']);
+    if (!girildi(s) || !opsiyonlar(s).length) l.push(['secim', !girildi(s) && !opsiyonlar(s).length ? 'Kişiselleştirme ve opsiyonlar girilmedi' : !girildi(s) ? 'Kişiselleştirme girilmedi' : 'Opsiyonlar girilmedi', 'Girince mektuba kendi sayfasıyla eklenir.', 'Gir']);
     $('#oz-uyari').innerHTML = l.length ? `<div class="kart oz-eksik">${l.map(([k, a, b, d]) => `<div class="satir"><span class="esnek"><b>${a}</b><span class="soluk" style="display:block">${b}</span></span><button type="button" class="btn ikincil kucuk" data-yaz="${k}">${d}</button></div>`).join('')}</div>` : '';
-    $$('[data-yaz]').forEach((b) => (b.onclick = () => (b.dataset.yaz === 'para' ? paraGirisi(yenile, { siparis_id: s.id }) : tekneFormu({ ...s }, yenile, () => (location.hash = '#/siparisler')))));
+    $$('[data-yaz]').forEach((b) => (b.onclick = () => (b.dataset.yaz === 'secim' ? (location.hash = `#/secim/${s.id}`) : b.dataset.yaz === 'para' ? paraGirisi(yenile, { siparis_id: s.id }) : tekneFormu({ ...s }, yenile, () => (location.hash = '#/siparisler')))));
   };
   // Parçada her dokunuş bir sonraki durum (başlanmadı, yapılıyor, bitti), aşamalarda üç seçenek; yapılanların günleri altta. Üretim takibiyle aynı kayıt
   const durumCiz = () => {
@@ -192,7 +212,7 @@ async function hazirla(id) {
   };
   // Paylaşma menüsü ancak dokunur dokunmaz açılabildiği için dosya o anda, beklemeden yapılır
   const ver = async (paylas) => {
-    const { v, odeme } = veri(), hepsi = fotolar(), r = pdfYap(v, kapak, hepsi);
+    const { v, odeme } = veri(), hepsi = fotolar(), r = pdfYap(v, kapak, hepsi, ek);
     if (r.notKesildi) { bildir('Not sayfaya sığmıyor, biraz kısalt', true); $('#oz-not').focus(); return; }
     if (paylas && paylasilir(r.dosya)) { try { await navigator.share({ files: [r.dosya] }); } catch (e) { if (e.name === 'AbortError') return; indir(r.dosya); } } else indir(r.dosya);
     const foto = [...S.foto], kayit = { _k: `bilgi:${s.id}:${v.gun}`, ad: v.ad, gun: v.gun, no: v.no, yol: 'pdf', v: { ...v, foto: hepsi.map((f) => ({ alt: f.alt })) }, odeme, foto: hepsi.map((f) => f.hazir || null) }; // yüklenenlerin yeri birazdan dolar
@@ -209,9 +229,15 @@ async function hazirla(id) {
   };
 
   uyariCiz(); durumCiz(); fotoCiz(); gittiCiz(); eskiCiz();
-  await B.yazilariYukle(new B.Tuval(document.createElement('canvas'), 10, B.yazilar));
+  await B.yazilariYukle(new B.Tuval(document.createElement('div'), 10, B.yazilar));
   if (!gecerli()) return;
   onizle();
+  // Seçilen renklerdeki fotoğraflar arkadan hazırlanır; bitmeden gönderilirse mektup eksik giderdi
+  if (veri().v.kisi) {
+    const d = $$('[data-paylas], [data-indir]'); d.forEach((b) => (b.disabled = true)); $('#oz-alt').textContent = 'Seçilen renklerde fotoğraflar hazırlanıyor…';
+    const v0 = veri().v; v0.kisi.f = butunGorunumler(s.model); v0.kisi.e = [];
+    kisiResimleri(v0).then((x) => { if (!gecerli()) return; ek = x.r; kendi = kendisi(); fotoCiz(); onizle(); if (x.eksik) bildir('Bazı fotoğraflar açılamadı; mektupta yer almaz. İnterneti kontrol edip sayfayı yeniden aç.', true); }).finally(() => d.forEach((b) => (b.disabled = false)));
+  }
   $('#oz-not').oninput = (e) => { S.not = e.target.value; degisti(); };
   $('#oz-sec').onclick = () => $('#oz-galeri').click();
   $('#oz-cek')?.addEventListener('click', () => $('#oz-kamera').click());

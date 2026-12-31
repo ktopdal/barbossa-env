@@ -3,6 +3,9 @@
 import { V, ayar, ayarSayi, kayitlar, tekneOzeti, musteri, bugun, gunEkle, gunAy, tTarih, dv, kurYaz, harEUR, kalemKisa, bittiMi, yapiliyor, isoGun, topla } from './veri.js';
 import { musteriler, siparisMusterisi, stokMu } from './musteri.js';
 import { veBagla } from './ortak.js';
+import { kisiselKaydi, secimler, girildi, govdeRengi, ustRengi } from './kisisel.js';
+import { opsiyonlar, opsiyonKaydi, dahiller, modelHarfi, KABIN } from './opsiyon.js';
+import { belgeler } from './belge.js';
 
 const ILETISIM = '0534 085 66 06   barbossa.com.tr'; // sitemizde de yazan müşteri hattı
 const farkGun = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -42,8 +45,33 @@ export function ozetVerisi(s, { not = '', gun = bugun() } = {}) {
   const satir = (m) => ({ k: m.kod || m.urun, ad: m.urun, h: m.hazir == null ? null : Number(m.hazir), ...(bittiMi(m) && isoGun(m.marka) && m.marka <= gun ? { gun: m.marka } : {}), ...(yapiliyor(m) && isoGun(m.birim) ? { bas: m.birim } : {}), ...(yapiliyor(m) && isoGun(m.marka) && m.marka >= gun ? { bit: m.marka } : {}) });
   const v = { no: bugunku?.no ?? (once?.no || l.filter((x) => x.gun < gun).length) + 1, gun, once: once?.gun || null, sonraki: gunEkle(gun, bilgiAraligi()), ad: kart.ad || musteri(s), model: s.model || s.ad, motor: s.motor || (V.maliyet.some((m) => m.kapsam === 'tekne' && m.siparis_id === s.id && /^Müşteriye ait/.test(m.urun)) ? 'Motor müşteriye ait' : ''),
     teslim: s.teslim_hedefi || null, para: d, bedel: t.bedel, odenen: t.tahsil, kalan: t.kalan, gecen: t.geciken, dokum: t.kalan == null ? [] : dokum, plan: t.kalan == null ? [] : plan, parcalar: t.parcalar.map(satir), asamalar: t.asamalar.map(satir), not: not.trim(), iletisim: ILETISIM };
+  Object.assign(v, secimVerisi(s));
   v.donem = donemde(v, once, t, gun);
   return { v, odeme: t.gelenler.map((h) => h.id) };
+}
+// Kişiselleştirme ve opsiyon sayfaları; girilmemişse mektup tek sayfa kalır.
+// Görünümler: yandan; birinci sayfanın boş kutularına girecekler; kişiselleştirme sayfası; opsiyon sayfası; opsiyon sayfası yoksa kişiselleştirme sayfası
+const FOTO = {
+  s: ['side', ['aft', 'cabin'], ['aft', 'salon', 'galley', 'bath'], ['top', 'cabin'], ['aft', 'salon', 'galley', 'bath']],
+  f: ['fly', ['cabin'], ['cabin', 'galley', 'bath'], ['salon'], ['salon', 'galley', 'cabin', 'bath']],
+  a: ['alya', ['a8-cockpit'], ['a8-cockpit', 'a8-galley', 'a8-bath'], ['a8-interior', 'a8-helm'], ['a8-cockpit', 'a8-interior', 'a8-galley', 'a8-helm']],
+};
+export const ilkSayfaGorunumleri = (model) => (FOTO[modelHarfi(model)] || [, []])[1];
+export const butunGorunumler = (model) => [...new Set((FOTO[modelHarfi(model)] || []).flat())];
+// ilk: birinci sayfada kullanılan görünümler; onlar arka sayfalarda yinelenmez
+export function gorunumPayla(model, ilk = [], opsiyonlu = true) {
+  const [yan, , iki, uc, tek] = FOTO[modelHarfi(model)] || ['', [], [], [], []], f = (opsiyonlu ? iki : tek).filter((g) => !ilk.includes(g)).slice(0, 3);
+  return { f: yan ? [yan, ...f] : [], e: opsiyonlu ? uc.filter((g) => !ilk.includes(g) && !f.includes(g)) : [] };
+}
+function secimVerisi(s) {
+  const y = {}, { _k, ...r } = kisiselKaydi(s.id), o = opsiyonlar(s), kabin = KABIN[opsiyonKaydi(s.id).kabin] || '', b = belgeler(s.id).map((x) => x.ad);
+  if (girildi(s)) {
+    y.kisi = { r, ...gorunumPayla(s.model, [], !!o.length), l: secimler(s).map((x) => ({ k: x.k, ...(x.no ? { no: x.no } : {}), ad: x.ad, ...(x.c ? { d: x.c.ad, ...(x.c.kod ? { kod: x.c.kod } : {}), ...(x.c.renk ? { renk: x.c.renk } : {}), ...(x.c.gorsel ? { g: x.c.gorsel } : {}) } : x.son ? { son: x.son } : {}) })) };
+    if (govdeRengi(r)) y.renk = { g: govdeRengi(r), u: ustRengi(r) };
+  }
+  if (o.length) y.ops = { l: o.map((x) => ({ k: x.k, ad: x.ad, not: x.not })), dahil: [...dahiller(s.model), ...(kabin ? [{ ad: `Misafir kabini: ${kabin}`, not: '' }] : [])] };
+  if (b.length) y.belge = b;
+  return y;
 }
 // Son özetten bu yana değişenler; ilk özette son 15 günün ödemeleri ve bitiş günü yazılmış işler
 function donemde(v, once, t, gun) {
@@ -55,6 +83,13 @@ function donemde(v, once, t, gun) {
   adlar('Yapımına başlanan parça', 'Yapımına başlanan parçalar', v.parcalar.filter(baslayan));
   adlar('Başlayan aşama', 'Başlayan aşamalar', v.asamalar.filter(baslayan));
   const gelen = t.gelenler.filter((h) => h.kategori !== 'İade' && (once?.odeme ? !once.odeme.includes(h.id) : h.tarih >= sinir)).reverse();
+  // Seçimler: öncekinden beri yeni ya da değişen, ve sizden beklenenler
+  const kucuk = (x) => x.ad.toLocaleLowerCase('tr-TR').replace(/ \(.*\)$/, ''), eskiK = new Map((once?.v?.kisi?.l || []).map((x) => [x.k, `${x.d || ''}${x.kod || ''}`])), sec = (v.kisi?.l || []).filter((x) => x.d && once?.v && eskiK.get(x.k) !== `${x.d}${x.kod || ''}`);
+  if (sec.length) l.push(eskiK.size ? `Seçimlerinizde değişen: ${liste(sec.map((x) => `${kucuk(x)} ${x.d}`))}.` : 'Renk ve malzeme seçimleriniz işlendi; ayrıntısı arka sayfada.');
+  const eskiO = new Set((once?.v?.ops?.l || []).map((x) => x.k)), ops = once?.v ? (v.ops?.l || []).filter((x) => !eskiO.has(x.k)) : [];
+  if (ops.length) l.push(eskiO.size || ops.length < 4 ? `Eklenen opsiyon: ${liste(ops.map((x) => x.ad))}.` : `${ops.length} opsiyonunuz işlendi; listesi arka sayfada.`);
   if (gelen.length > 2) l.push(`${gelen.length} ödeme alındı, toplam ${dv(topla(gelen, (h) => harEUR(h)), v.para)}.`); else for (const h of gelen) l.push(`${gunAy(h.tarih)}: ${dv(harEUR(h) ?? 0, v.para)} ödeme alındı.`);
+  const bekle = (v.kisi?.l || []).filter((x) => !x.d), gunler = new Set(bekle.map((x) => x.son || '')), ortak = gunler.size === 1 && [...gunler][0];
+  if (bekle.length) l.push(`Sizden beklenen seçim: ${liste(bekle.map((x) => `${kucuk(x)}${x.son && !ortak ? ` (en geç ${gunAy(x.son)})` : ''}`))}.${ortak ? ` En geç ${gunAy(ortak)}.` : ''}`);
   return l;
 }

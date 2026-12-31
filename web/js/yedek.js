@@ -2,7 +2,7 @@
 import { sb, D, $, hepsiniGetir, hataVarsa, sayfalarYukle, indir, modal, esc, bildir, dosyaMetni } from './ortak.js';
 import { xlsx, xlsxOku, gunOku } from './excel.js';
 import { gunluksuz } from './gunluk.js';
-import { V, yukle, tekneOzeti, bugun, gunAy, sipAd, harEUR, ayarYaz } from './veri.js';
+import { V, yukle, gercekte, tekneOzeti, bugun, gunAy, sipAd, harEUR, ayarYaz } from './veri.js';
 
 const GUN_ALANI = new Set(['tarih', 'vade', 'teslim_hedefi', 'odeme_gunu']);
 // Tablo -> satırlar; önde okunur ek kolonlar, ardından veritabanındaki bütün alanlar
@@ -29,12 +29,13 @@ export async function listeIndir(ad, baslik, satirlar) {
 
 const EK_TABLO = ['kalemler', 'sayfa_notlari', 'paketler', 'talepler', 'talep_hareketleri', 'profiller', 'usta_gruplari:kullanici_id', 'kalem_fiyatlari:kalem_id', 'talep_fiyatlari:talep_id'];
 async function yedekDosyasi() {
-  const [, , ...t] = await Promise.all([yukle(), sayfalarYukle(), ...EK_TABLO.map((x) => { const [ad, sira] = x.split(':'); return hepsiniGetir(ad, '*', sira || 'id'); })]);
-  t.forEach((r) => hataVarsa(r.error));
+  const [, , dk, ...t] = await Promise.all([yukle(), sayfalarYukle(), sb.from('nakit_ayarlar').select('*').like('anahtar', 'deneme:%').order('anahtar'), ...EK_TABLO.map((x) => { const [ad, sira] = x.split(':'); return hepsiniGetir(ad, '*', sira || 'id'); })]);
+  [dk, ...t].forEach((r) => hataVarsa(r.error));
   const [kalem, not, paket, talep, talepHar, kisi, ustaGrup, kalemFiyat, talepFiyat] = t.map((r) => r.data);
   const sayfaAd = (id) => D.sayfalar.find((s) => s.id === id)?.ad || '', grupAd = (id) => D.gruplar.find((g) => g.id === id)?.ad || '';
   const tekne = { tekne: (r) => sipAd(r.siparis_id) }, liste = { liste: (r) => sayfaAd(r.sayfa_id) }, saat = saatDakika();
-  const blob = xlsx([
+  const deneme = dk.data.length ? [['Deneme kayıtları', tablo(dk.data)]] : []; // hiçbir toplama karışmaz; yedekten dönülünce o da geri gelir
+  const blob = gercekte(() => xlsx([
     ['Özet', [['Bilgi', 'Değer', 'Para'], ['Yedek tarihi', bugun(), `saat ${saat.slice(0, 2)}.${saat.slice(2)}`], ['Elimizde kalan', V.h.kasaEUR, '€'], ['Kasadaki TL', V.h.kasa.TRY || 0, 'TL'], ['Müşterilerden alacak', V.siparisler.reduce((a, s) => a + (tekneOzeti(s).kalan || 0), 0), '€'],
       ...V.siparisler.map((s) => [`${s.ad}, kalan alacak`, tekneOzeti(s).kalan, '€'])]],
     ['Siparişler', tablo(V.siparisler, { 'tahsil edilen': (s) => tekneOzeti(s).tahsil, 'kalan alacak': (s) => tekneOzeti(s).kalan })],
@@ -45,8 +46,8 @@ async function yedekDosyasi() {
     ['Envanter', tablo(kalem, { ...liste, grup: (k) => grupAd(k.grup_id) })],
     ['Envanter fiyatları', tablo(kalemFiyat)], ['Liste notları', tablo(not, liste)], ['Paketler', tablo(paket, liste)],
     ['Usta talepleri', tablo(talep, liste)], ['Talep geçmişi', tablo(talepHar)], ['Talep fiyatları', tablo(talepFiyat)],
-    ['Listeler', tablo(D.sayfalar)], ['Ürün grupları', tablo(D.gruplar)], ['Kullanıcılar', tablo(kisi)], ['Usta grupları', tablo(ustaGrup)], ['Ayarlar', tablo(Object.values(V.ayar))],
-  ]);
+    ['Listeler', tablo(D.sayfalar)], ['Ürün grupları', tablo(D.gruplar)], ['Kullanıcılar', tablo(kisi)], ['Usta grupları', tablo(ustaGrup)], ['Ayarlar', tablo(Object.values(V.ayar))], ...deneme,
+  ]));
   return [new File([blob], `Barbossa_ERP_Yedek_${bugun()}_${saat}.xlsx`, { type: blob.type }), `${bugun()} ${saat.slice(0, 2)}:${saat.slice(2)}`];
 }
 export async function yedekIndir() {
@@ -62,8 +63,9 @@ const TABLO = [
   ['urun_gruplari', 'Ürün grubu', (k) => k.has('ad') && k.has('sira') && !k.has('tur') && !k.has('model') && !k.has('sayfa_id')], ['sayfalar', 'Malzeme listesi', (k) => k.has('tur') && k.has('aktif')], ['siparisler', 'Sipariş', (k) => k.has('sozlesme_bedeli')],
   ['nakit_plan', 'Planlanan para', (k) => k.has('vade') && k.has('ozel_kur')], ['nakit_hareketleri', 'Para hareketi', (k) => k.has('karsi_taraf')], ['maliyet_kalemleri', 'Satın alma, maliyet ve üretim satırı', (k) => k.has('kapsam')],
   ['kalemler', 'Envanter ürünü', (k) => k.has('grup_id') && k.has('tedarikci_kodu')], ['kalem_fiyatlari', 'Envanter fiyatı', (k) => k.has('kalem_id') && k.has('birim_fiyat')], ['sayfa_notlari', 'Liste notu', (k) => k.has('durum_notu')], ['paketler', 'Paket', (k) => k.has('opsiyonel')],
-  ['nakit_ayarlar', 'Ayar, müşteri, tedarikçi, personel ve düzenli ödeme kartı', (k) => k.has('anahtar')],
+  ['nakit_ayarlar', 'Ayar, müşteri, tedarikçi, personel, düzenli ödeme, opsiyon ve kişiselleştirme kartı', (k) => k.has('anahtar')],
 ];
+const SIP_ANAHTAR = /^(bilgi|opsiyon|kisisel|belge):(\d+)(.*)$/; // bir siparişe ait kayıtların anahtarı
 const SAYILMAZ = new Set(['olusturma', 'olusturan']), BAG = { sayfa_id: 'sayfalar', grup_id: 'urun_gruplari', siparis_id: 'siparisler', plan_id: 'nakit_plan', kalem_id: 'kalemler' };
 const anahtar = (t) => (t === 'nakit_ayarlar' ? 'anahtar' : t === 'kalem_fiyatlari' ? 'kalem_id' : 'id'), bos = (v) => v == null || v === '';
 const ayniMi = (a, b) => (bos(a) && bos(b)) || String(a) === String(b) || (!bos(a) && !bos(b) && Number.isFinite(Number(a)) && Math.abs(Number(a) - Number(b)) < 1e-9);
@@ -96,7 +98,7 @@ async function uygula(fark, ilerle) {
     for (const [k, hedef] of Object.entries(BAG)) if (k in y && yeniNo[hedef]?.has(String(y[k]))) y[k] = yeniNo[hedef].get(String(y[k]));
     if (t === 'maliyet_kalemleri' && y.sistem) y.sistem = String(y.sistem).replace(/\bb:(\d+)/g, (h, n) => (yeniNo[t]?.has(n) ? 'b:' + yeniNo[t].get(n) : h));
     if (t === 'nakit_ayarlar' && /^musteri:/.test(y.anahtar || '') && y.deger) { try { const m = JSON.parse(y.deger); if (m.siparisler) { m.siparisler = m.siparisler.map((n) => yeniNo.siparisler?.get(String(n)) ?? n); y.deger = JSON.stringify(m); } } catch { /* olduğu gibi kalır */ } }
-    if (t === 'nakit_ayarlar') { const m = String(y.anahtar || '').match(/^bilgi:(\d+):(.*)$/), no = m && yeniNo.siparisler?.get(m[1]); if (no) y.anahtar = `bilgi:${no}:${m[2]}`; }
+    if (t === 'nakit_ayarlar') { const m = String(y.anahtar || '').match(SIP_ANAHTAR), no = m && yeniNo.siparisler?.get(m[2]); if (no) y.anahtar = `${m[1]}:${no}${m[3]}`; }
     return y;
   };
   let n = 0;
@@ -138,9 +140,9 @@ async function baglariYenile(yeniNo) {
     const r = await sb.from('nakit_ayarlar').select('*').like('anahtar', 'musteri:%');
     hataVarsa(r.error);
     for (const x of r.data) { let m; try { m = JSON.parse(x.deger); } catch { continue; } const l = (m.siparisler || []).map((n) => sip.get(String(n)) ?? n); if (String(l) !== String(m.siparisler || [])) hataVarsa((await sb.from('nakit_ayarlar').update({ deger: JSON.stringify({ ...m, siparisler: l }) }).eq('anahtar', x.anahtar)).error); }
-    const o = await sb.from('nakit_ayarlar').select('anahtar').like('anahtar', 'bilgi:%');
+    const o = await sb.from('nakit_ayarlar').select('anahtar').or('anahtar.like.bilgi:%,anahtar.like.opsiyon:%,anahtar.like.kisisel:%,anahtar.like.belge:%');
     hataVarsa(o.error);
-    for (const { anahtar: a } of o.data) { const [, no, gun] = a.split(':'); if (sip.has(no) && ![...sip.values()].map(String).includes(no)) hataVarsa((await sb.from('nakit_ayarlar').update({ anahtar: `bilgi:${sip.get(no)}:${gun}` }).eq('anahtar', a)).error); }
+    for (const { anahtar: a } of o.data) { const [, on, no, son] = a.match(SIP_ANAHTAR) || []; if (sip.has(no) && ![...sip.values()].map(String).includes(no)) hataVarsa((await sb.from('nakit_ayarlar').update({ anahtar: `${on}:${sip.get(no)}${son}` }).eq('anahtar', a)).error); }
   }
 }
 

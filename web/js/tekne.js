@@ -1,9 +1,11 @@
 // Barbossa ERP - siparişler (müşterinin tekne siparişi), tekne sayfası ve üretim takibi
 import { sb, D, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, sayfalarYukle, trKucuk, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, harEUR, bittiMi, yapiliyor, isoGun, bugun, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
+import { V, yukle, denemeler, denemeKartlari, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, harEUR, bittiMi, yapiliyor, isoGun, bugun, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
 import { formModal, tekneFormu, paraGirisi, planFormu, maliyetFormu, hareketSatir, baglaSatirlar } from './formlar.js';
 import { alimSatir, alinacaklar, istenenler } from './satinalma.js';
-import { musteriler, siparisMusterisi, stokMu } from './musteri.js';
+import { musteriler, siparisMusterisi, stokMu, denemeHtml } from './musteri.js';
+import { belgeKarti, belgeBagla } from './belge.js';
+import { kisiselKarti, opsiyonKarti, miniTekne } from './secim.js';
 import { listeIndir } from './yedek.js';
 
 // ------------------------------------------------------------------ siparişler
@@ -20,7 +22,7 @@ export async function gorSiparisler() {
       <div class="sayi-kutu"><div class="e">Sözleşme toplamı</div><b>${eu(topla(l, (t) => t.bedel))}</b><div class="a">${l.some((t) => t.bedel == null) ? `<span class="gec">${l.filter((t) => t.bedel == null).length} bedel yazılmadı</span>` : 'Hepsi yazılı'}</div></div>
       <div class="sayi-kutu"><div class="e">Tahsil edilen</div><b>${eu(topla(l, (t) => t.tahsil))}</b></div>
       <div class="sayi-kutu vurgu"><div class="e">Kalan alacak</div><b>${eu(topla(l, (t) => t.kalan))}</b><div class="a">${gec ? `<span class="gec">${eu(gec)} gecikti</span>` : 'Geciken yok'}</div></div></div>
-    ${siparisTablosu(l)}${takvimHtml(l)}`;
+    ${siparisTablosu(l)}${takvimHtml(l)}${denemeHtml()}`;
   baglaSatirlar(icerik, gorSiparisler);
   $$('[data-yer]').forEach((x) => (x.onchange = async () => { hataVarsa((await sb.from('siparisler').update({ teslim_hedefi: x.dataset.yer }).eq('id', Number(x.value))).error); bildir('Teslim günü yazıldı'); gorSiparisler(); }));
   $$('[data-bos]').forEach((b) => (b.onclick = async () => { hataVarsa((await sb.from('siparisler').update({ teslim_hedefi: null }).eq('id', Number(b.dataset.bos))).error); bildir('Teslim günü boşaltıldı'); gorSiparisler(); }));
@@ -68,19 +70,26 @@ export function yeniTekne({ musteri: kim } = {}) {
     { k: 'sozlesme_bedeli', l: 'Sözleşme bedeli (€)', t: 'sayi', yan: true }, { k: 'teslim_hedefi', l: 'Teslim tarihi', t: 'tarih' },
     { k: 'motor', l: 'Motor' },
     { k: 'liste', l: 'Malzeme listesi', t: 'secim', sayi: true, s: [...sablon.map((s) => [s.id, s.ad + ' kopyalansın']), ['', 'Boş başlasın']] },
+    { k: 'deneme', l: 'Deneme siparişi: hiçbir hesaba girmesin', t: 'onay' },
   ], { kim: kim?.key || 'yeni', model: ilkModel, ad: adYap(ilkModel, kim?.ad || ''), sozlesme_bedeli: kim?.kayit?.teklif ?? null, liste: listeSec(ilkModel) }, async (y) => {
-    if (V.siparisler.some((s) => trKucuk(s.ad) === trKucuk(y.ad))) { bildir('Bu adla bir sipariş var', true); throw new Error('aynı ad'); }
+    if ([...V.siparisler, ...denemeler()].some((s) => trKucuk(s.ad) === trKucuk(y.ad))) { bildir('Bu adla bir sipariş var', true); throw new Error('aynı ad'); }
+    // Motor listesi ve üretim aşamaları aynı modelin son teknesinden, durumları boş olarak
+    const ornek = V.siparisler.filter((s) => s.model === y.model).pop();
+    const kopyala = (no) => V.maliyet.filter((m) => ornek && m.siparis_id === ornek.id && (m.kapsam === 'uretim' || (m.kapsam === 'tekne' && m.bolum !== 'İşçilik'))).map(({ id, ...m }) => ({
+      ...m, siparis_id: no, gerceklesen: null, odenen: null, kalan_odeme: null, odeme_gunu: null, hazir: m.kapsam === 'uretim' && Number(m.hedef) >= 1 ? 0 : null,
+      ...(m.kapsam === 'uretim' ? { notlar: '', marka: '', birim: '' } : {}) }));
+    if (y.deneme) { // hiçbir satırı gerçek tablolara girmez; şablon listeyi olduğu gibi okur
+      const { no, l } = denemeKartlari({ siparis: { ad: y.ad, model: y.model, sayfa_id: y.liste || null, sozlesme_bedeli: y.sozlesme_bedeli, onceden_alinan: 0, acilis_alacagi: y.sozlesme_bedeli, teslim_hedefi: y.teslim_hedefi, motor: y.motor }, maliyet: kopyala(null), ayar: (n) => ({ [`musteri:deneme${n}`]: { ad: kimAdi(y.kim, y.yeniAd) || y.ad, siparisler: [n], asama: 'siparis' } }) });
+      hataVarsa((await sb.from('nakit_ayarlar').upsert(l)).error);
+      bildir('Deneme siparişi açıldı'); await yukle(); location.hash = `#/tekne/${no}`; return;
+    }
     let sayfa;
     if (y.liste) { const r = await sb.rpc('tekne_olustur', { p_ad: y.ad, p_kaynak: y.liste }); hataVarsa(r.error); sayfa = r.data; await kalemleriYukle(); await notlariKopyala(y.liste, sayfa); }
     else { const r = await sb.from('sayfalar').insert({ ad: y.ad, tur: 'tekne', sira: V.siparisler.length + 1 }).select('id').single(); hataVarsa(r.error); sayfa = r.data.id; }
     const r = await sb.from('siparisler').insert({ ad: y.ad, model: y.model, sayfa_id: sayfa, para_birimi: 'EUR', sozlesme_bedeli: y.sozlesme_bedeli, onceden_alinan: 0,
       acilis_alacagi: y.sozlesme_bedeli, teslim_hedefi: y.teslim_hedefi, motor: y.motor, sira: V.siparisler.length + 1 }).select('id').single();
     hataVarsa(r.error);
-    // Motor listesi ve üretim aşamaları aynı modelin son teknesinden, durumları boş olarak
-    const ornek = V.siparisler.filter((s) => s.model === y.model).pop();
-    const kopya = V.maliyet.filter((m) => ornek && m.siparis_id === ornek.id && (m.kapsam === 'uretim' || (m.kapsam === 'tekne' && m.bolum !== 'İşçilik'))).map(({ id, ...m }) => ({
-      ...m, siparis_id: r.data.id, gerceklesen: null, odenen: null, kalan_odeme: null, odeme_gunu: null, hazir: m.kapsam === 'uretim' && Number(m.hedef) >= 1 ? 0 : null,
-      ...(m.kapsam === 'uretim' ? { notlar: '', marka: '', birim: '' } : {}) }));
+    const kopya = kopyala(r.data.id);
     if (kopya.length) hataVarsa((await sb.from('maliyet_kalemleri').insert(kopya)).error);
     // Müşteri kartına bağla; kartı yoksa aç
     const m = M.find((x) => x.key === y.kim);
@@ -122,6 +131,7 @@ export async function gorTekne(id) {
           <button type="button" class="btn ikincil kucuk taksit-ekle" data-taksit>Taksit ekle</button></div>
         ${Math.abs(t.fark) >= 1 ? `<div class="ipucu uyari">Sözleşme, önceden alınan ve kalan alacak birbirini tutmuyor: ${dv(Math.abs(t.fark), s.para_birimi)} fark var. Düzenle içindeki Ayrıntılar'dan düzelt.</div>` : ''}
         ${taksitHtml(t)}</section>
+      ${stokMu(s) ? '' : `<div class="uclu"><div>${belgeKarti(s)}${opsiyonKarti(s)}</div>${kisiselKarti(s)}</div>`}
       <div class="iki">
         <div>${uretimHtml(t)}</div>
         <div class="genisce">${maliyetHtml(m, s)}${malzemeHtml(s)}
@@ -133,7 +143,7 @@ export async function gorTekne(id) {
           ${m.baska.length ? `<section class="bolum"><h2>Bu tekne için ödenenler</h2><div class="liste">${m.baska.map((h) => hareketSatir(h, { teknesiz: true })).join('')}</div></section>` : ''}
           <section class="bolum"><div class="bb-satir"><h2>Not</h2><button type="button" class="metin-btn ic" data-not>${s.notlar ? 'Düzenle' : 'Not ekle'}</button></div><div class="kart ${s.notlar ? '' : 'soluk'}" style="white-space:pre-line">${esc(s.notlar || 'Bu tekne için not yazılmadı.')}</div></section></div>
       </div>`;
-    baglaSatirlar(icerik, yenile);
+    baglaSatirlar(icerik, yenile); belgeBagla(s, yenile); miniTekne(s);
     $('[data-not]').onclick = () => formModal(`${s.ad}, not`, [{ k: 'notlar', l: 'Not', t: 'uzun' }], { notlar: s.notlar || '' }, async (y) => { hataVarsa((await sb.from('siparisler').update({ notlar: y.notlar }).eq('id', s.id)).error); bildir('Not kaydedildi'); yenile(); });
     $('[data-taksit]').onclick = () => planFormu({ yon: 'giris', kategori: 'Sipariş tahsilatı', siparis_id: s.id, doviz: s.para_birimi, durum: 'bekliyor', kalem: 'Taksit' }, yenile);
     $('[data-iscilik]')?.addEventListener('click', () => maliyetFormu({ ...(m.satirlar.find((x) => 'iscilik' in x).iscilik || { kapsam: 'tekne', siparis_id: s.id, bolum: 'İşçilik', doviz: 'EUR' }) }, yenile));
@@ -172,7 +182,7 @@ export function malzemeSayisi(tekne) {
 function malzemeHtml(s) {
   const n = malzemeSayisi(s.id);
   if (!n.toplam) return '';
-  return `<section class="bolum"><div class="bb-satir"><h2>Malzeme</h2>${s.sayfa_id ? `<a class="metin-btn ic" href="#/envanter/${s.sayfa_id}">Envanteri aç</a>` : ''}</div><div class="kart"><div style="display:flex;height:9px;border-radius:5px;overflow:hidden;background:var(--cizgi)"><i style="width:${n.geldi / n.toplam * 100}%;background:var(--yesil)"></i><i style="width:${n.istendi / n.toplam * 100}%;background:#6FA8CC"></i></div>
+  return `<section class="bolum"><div class="bb-satir"><h2>Malzeme</h2>${s.sayfa_id && !V.deneme ? `<a class="metin-btn ic" href="#/envanter/${s.sayfa_id}">Envanteri aç</a>` : ''}</div><div class="kart"><div style="display:flex;height:9px;border-radius:5px;overflow:hidden;background:var(--cizgi)"><i style="width:${n.geldi / n.toplam * 100}%;background:var(--yesil)"></i><i style="width:${n.istendi / n.toplam * 100}%;background:#6FA8CC"></i></div>
     <div class="satir" style="margin-top:7px;flex-wrap:wrap;font-size:13px"><span>${n.toplam} ürün</span><span class="arti">${n.geldi} geldi</span><span style="color:var(--mavi)">${n.istendi} istendi</span><span class="soluk" style="font-size:13px">${n.yok} daha istenmedi</span></div></div></section>`;
 }
 

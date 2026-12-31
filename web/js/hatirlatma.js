@@ -1,6 +1,6 @@
 // Barbossa ERP - hatırlatmalar: günü yaklaşan ödeme ve alacaklar, senetler (yalnızca yönetici)
 import { sb, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, genisYazi } from './ortak.js';
-import { V, yukle, ayar, ayarSayi, ayarYaz, bugun, gunEkle, ayAdi, gunAy, tamGun, dv, eu, topla, katAdi, sipAd, musteri, kalemKisa, notMetni, DOVIZLER, SIMGE } from './veri.js';
+import { V, yukle, gercekte, ayar, ayarSayi, ayarYaz, bugun, gunEkle, ayAdi, gunAy, tamGun, dv, eu, topla, katAdi, sipAd, musteri, kalemKisa, notMetni, DOVIZLER, SIMGE } from './veri.js';
 import { formModal, planOde, planFormu, planBul, kartOdemesi, maliyetFormu, tekneSecenek } from './formlar.js';
 import { duzenliPenceresi } from './duzenli.js';
 import { bilgilendirmeler, bilgiAraligi } from './bilgi.js';
@@ -49,7 +49,7 @@ export function kuyrukYaz() {
   clearTimeout(kuyrukBekler);
   kuyrukBekler = setTimeout(async () => {
     if (!V.h) return;
-    const m = JSON.stringify(kuyrukListe());
+    const m = gercekte(() => JSON.stringify(kuyrukListe())); // deneme siparişi telefona hiç gitmez
     if (m === ayar('bildirim_kuyrugu')) return;
     const r = await sb.from('nakit_ayarlar').upsert({ anahtar: 'bildirim_kuyrugu', deger: m, aciklama: '' });
     if (!r.error) V.ayar.bildirim_kuyrugu = { anahtar: 'bildirim_kuyrugu', deger: m, aciklama: '' };

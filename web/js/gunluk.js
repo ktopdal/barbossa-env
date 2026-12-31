@@ -4,7 +4,7 @@ import { SUPABASE_URL } from './config.js';
 
 const REST = SUPABASE_URL + '/rest/v1/';
 const IZLENEN = new Set(['siparisler', 'nakit_plan', 'nakit_hareketleri', 'maliyet_kalemleri', 'kalemler', 'kalem_fiyatlari', 'sayfalar', 'sayfa_notlari', 'paketler', 'urun_gruplari', 'nakit_ayarlar']);
-const SESSIZ_AYAR = /^(gecmis:|son_yedek$|hatirlatma$|kur_|bildirim_(son|kuyrugu)$)/;
+const SESSIZ_AYAR = /^(gecmis:|deneme:|son_yedek$|hatirlatma$|kur_|bildirim_(son|kuyrugu)$)/;
 export const anahtarAlani = (t) => (t === 'nakit_ayarlar' ? 'anahtar' : t === 'kalem_fiyatlari' ? 'kalem_id' : 'id');
 let kapali = 0;
 // Tek düğmeyle yapılan iş birden çok satır yazabilir; aynı dokunuşun kayıtları aynı işlem numarasını taşır ve birlikte geri alınır

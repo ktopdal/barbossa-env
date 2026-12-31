@@ -1,11 +1,13 @@
 // Barbossa ERP - ortak yardımcılar: bağlantı, biçimler, bildirim, pencere, sayfa başlığı
 import { SUPABASE_URL, SUPABASE_ANON_KEY, PARA_BIRIMI } from './config.js';
 import { izliFetch } from './gunluk.js';
+import { denemeYaz } from './deneme.js';
 import { ikon } from './ikon.js';
 export { ikon };
 
 // no: sayfa değişince artar; geç gelen bir sayfa yeni sayfanın üstüne yazmasın diye denetlenir. yazma: veritabanına kaç kez yazıldı (kalemYazma: malzeme listelerine)
-export const gezinti = { no: 0, yazma: 0, kalemYazma: 0 };
+// deneme: deneme siparişinin sayfası açıksa onun numarası (veri.js, ayir)
+export const gezinti = { no: 0, yazma: 0, kalemYazma: 0, deneme: 0 };
 
 // Bir şey yazılınca menüdeki ve zildeki sayılar tazelensin (app.js dinler)
 let yazildiBekler = 0;
@@ -14,8 +16,8 @@ const yazildi = (r) => { clearTimeout(yazildiBekler); yazildiBekler = setTimeout
 // Kütüphane kendi sitemizden yüklenir (js/vendor/supabase.js)
 export const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'barbossa-env-oturum' },
-  // Her yazma işaretlenir; ekranlar bundan sonra veriyi yeniden okur (veri.js, yukle). Yazılanlar değişiklik günlüğüne de girer.
-  global: { fetch: (adres, s) => { if (s?.method && !['GET', 'HEAD'].includes(s.method.toUpperCase())) { gezinti.yazma++; if (/\/(kalemler|sayfalar|rpc)\b/.test(adres)) gezinti.kalemYazma++; return izliFetch(adres, s).then(yazildi); } return izliFetch(adres, s); } },
+  // Her yazma işaretlenir; ekranlar bundan sonra veriyi yeniden okur (veri.js, yukle). Yazılanlar değişiklik günlüğüne de girer; deneme siparişininkiler kendi deposuna gider (deneme.js).
+  global: { fetch: (adres, s) => { if (s?.method && !['GET', 'HEAD'].includes(s.method.toUpperCase())) { gezinti.yazma++; if (/\/(kalemler|sayfalar|rpc)\b/.test(adres)) gezinti.kalemYazma++; return ((gezinti.deneme && denemeYaz(gezinti.deneme, adres, s)) || izliFetch(adres, s)).then(yazildi); } return izliFetch(adres, s); } },
 });
 
 export const D = { ben: null, gruplar: [], sayfalar: [], kanal: null };

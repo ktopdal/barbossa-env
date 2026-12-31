@@ -1,6 +1,7 @@
 // Barbossa ERP - para ve tekne verileri, hesaplar (yalnızca yönetici)
 // Tek kaynak veritabanıdır; bütün ekranlar aynı hesaptan okur.
 import { sb, D, gezinti, hataVarsa, hepsiniGetir, trBaslik, ekSi, sade } from './ortak.js';
+import { denemeAl, denemeler, denemeleriKur, denemeAnahtari, denemeKartlari } from './deneme.js';
 
 export const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const GUNLER = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
@@ -23,7 +24,7 @@ export const SIMGE = { TRY: 'TL', EUR: '€', USD: '$' };
 
 export const PIYASA = 'Piyasa'; // tedarikçisi yazılmamış mal; listede sabit seçenek
 export const katAdi = (k) => (k === 'Malzeme / satınalma' ? 'Malzeme / satın alma' : k); // veritabanındaki eski yazım
-export const V = { ayar: {}, siparisler: [], plan: [], hareket: [], maliyet: [], kalemler: null, kurlar: {}, ing: {}, alim: [], ted: new Map(), personel: [], duzenli: [], h: null }; // yüklenen veri
+export const V = { ayar: {}, siparisler: [], plan: [], hareket: [], maliyet: [], kalemler: null, kurlar: {}, ing: {}, alim: [], ted: new Map(), personel: [], duzenli: [], h: null, deneme: null }; // yüklenen veri
 
 // ------------------------------------------------------------------ tarih
 export const bugun = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -113,31 +114,80 @@ export const motorKisa = (s) => (s.motor ? s.motor.replace(/\s*[A-Z]\d[A-Z]?\.\d
   : V.maliyet.some((m) => m.kapsam === 'tekne' && m.siparis_id === s.id && /^Müşteriye ait/.test(m.urun)) ? 'Müşteri motoru' : '');
 
 // ------------------------------------------------------------------ yükleme
+const HAM = { ayar: {}, siparisler: [], plan: [], hareket: [], maliyet: [] }; // gerçek kayıtlar, veritabanındaki hâliyle
+const SIRA = { plan: (x, y) => (x.vade || '9999').localeCompare(y.vade || '9999') || x.sira - y.sira || x.id - y.id, hareket: (x, y) => y.tarih.localeCompare(x.tarih) || y.id - x.id, maliyet: (x, y) => x.sira - y.sira || x.id - y.id };
+async function ayarlariGetir() {
+  const l = [];
+  for (let bas = 0; ; bas += 1000) {
+    const r = await sb.from('nakit_ayarlar').select('*').not('anahtar', 'like', 'gecmis:%').not('anahtar', 'like', 'bildirim_giden:%').order('anahtar').range(bas, bas + 999);
+    if (r.error) return r;
+    l.push(...r.data);
+    if (r.data.length < 1000) return { data: l, error: null };
+  }
+}
 let sonOkuma = { zaman: 0, yazma: -1 };
 export async function yukle() {
   // Az önce okunmuş ve arada hiçbir şey yazılmamışsa sayfa beklemeden açılır
-  if (V.h && sonOkuma.yazma === gezinti.yazma && Date.now() - sonOkuma.zaman < 30000) { hesapla(); return; }
+  if (V.h && sonOkuma.yazma === gezinti.yazma && Date.now() - sonOkuma.zaman < 30000) { ayir(); return; }
   const yazma = gezinti.yazma;
   const [a, s, p, h, m] = await Promise.all([
-    sb.from('nakit_ayarlar').select('*').not('anahtar', 'like', 'gecmis:%').not('anahtar', 'like', 'bildirim_giden:%').limit(1000),
+    ayarlariGetir(),
     sb.from('siparisler').select('*').order('sira').order('id'),
     hepsiniGetir('nakit_plan'),
     hepsiniGetir('nakit_hareketleri'),
     hepsiniGetir('maliyet_kalemleri'),
   ]);
   [a, s, p, h, m].forEach((r) => hataVarsa(r.error));
-  V.ayar = Object.fromEntries(a.data.map((x) => [x.anahtar, x]));
-  V.siparisler = s.data;
-  V.plan = p.data.sort((x, y) => (x.vade || '9999').localeCompare(y.vade || '9999') || x.sira - y.sira || x.id - y.id);
-  V.hareket = h.data.sort((x, y) => y.tarih.localeCompare(x.tarih) || y.id - x.id);
-  V.maliyet = m.data.sort((x, y) => x.sira - y.sira || x.id - y.id);
+  denemeleriKur(a.data.filter((x) => denemeAnahtari(x.anahtar)));
+  HAM.ayar = Object.fromEntries(a.data.filter((x) => !denemeAnahtari(x.anahtar)).map((x) => [x.anahtar, x]));
+  HAM.siparisler = s.data;
+  HAM.plan = p.data.sort(SIRA.plan); HAM.hareket = h.data.sort(SIRA.hareket); HAM.maliyet = m.data.sort(SIRA.maliyet);
   try { const r = await fetch('kurlar-satis.json', { cache: 'no-store' }); if (r.ok) V.kurlar = await r.json(); } catch { /* çevrimdışı: eldeki kurlar */ }
-  const kart = (k) => { try { return JSON.parse(ayar(k) || '{}'); } catch { return {}; } };
+  const kart = (k) => { try { return JSON.parse(HAM.ayar[k]?.deger || '{}'); } catch { return {}; } };
   V.kurlar = { ...V.kurlar, ...kart('kur_tcmb') }; // dosya yayın gününe kadar olanı, kart sonrasını taşır
   V.ing = kart('kur_ing');
   sonOkuma = { zaman: Date.now(), yazma };
+  ayir();
+}
+
+// ------------------------------------------------------------------ deneme siparişi (deposu: deneme.js)
+// V'de ya gerçek kayıtlar durur ya da (adres bir denemenin sayfasıysa) yalnız o denemenin kayıtları. Panel, finans, cari, hatırlatma, arama, Excel ve telefona giden kuyruk denemeyi hiç görmez.
+export { denemeler, denemeKartlari };
+export const denemeMi = (s) => denemeler().some((x) => x.id === s?.id);
+const KENDI = /^(?:bilgi|opsiyon|kisisel|belge):(\d+)/; // bir siparişe ait ayar kayıtları
+// Adres hangi denemenin: sipariş, seçim, özet, maliyet, satın alma ve müşteri sayfaları
+export function denemeAdresi(h = location.hash) {
+  const l = denemeler();
+  if (!l.length) return null;
+  const no = Number((h.match(/^#\/(?:tekne|secim|ozet|maliyet\/tekne)\/(\d+)/) || h.match(/^#\/satinalma\?(?:.*&)?tekne=(\d+)/) || [])[1]), kod = (h.match(/^#\/satinalma(?:\/|\?(?:.*&)?kod=)(S\d{6}-\d+)/) || [])[1], kim = (h.match(/^#\/musteri\/([\w%:.-]+)/) || [])[1];
+  if (no) return l.find((x) => x.id === no) || null;
+  if (kod) return l.find((x) => denemeAl(x.id).maliyet.some((m) => m.kapsam === 'satinalma' && m.kod === kod)) || null;
+  if (kim) return l.find((x) => kim === 's' + x.id || denemeAl(x.id).ayar['musteri:' + kim.slice(1)]) || null;
+  return null;
+}
+export function ayir(d = denemeAdresi()) {
+  V.deneme = d; gezinti.deneme = d ? d.id : 0;
+  if (d) {
+    const y = denemeAl(d.id);
+    V.siparisler = [d]; V.plan = y.plan.sort(SIRA.plan); V.hareket = y.hareket.sort(SIRA.hareket);
+    V.maliyet = [...y.maliyet, ...HAM.maliyet.filter((m) => m.kapsam === 'kabuk' && m.siparis_id == null)].sort(SIRA.maliyet); // kabuk malzemesi modele aittir, yalnız okunur
+    V.ayar = { ...Object.fromEntries(Object.entries(HAM.ayar).filter(([k]) => !KENDI.test(k) && !/^(musteri:|personel:|duzenli:|acilis_|hatirlatma$)/.test(k))), ...y.ayar };
+    V.ayar.kasa_kesim = { anahtar: 'kasa_kesim', deger: [HAM.ayar.kasa_kesim?.deger || '2026-12-15', ...V.hareket.map((h) => h.tarih)].sort()[0], aciklama: '' }; // denemenin ilk ödemesinden başlar
+  } else Object.assign(V, HAM);
+  document.body.classList.toggle('deneme', !!d);
   hesapla();
 }
+// Menüdeki sayılar, telefon kuyruğu, yedek gibi işler deneme sayfası açıkken de gerçek kayıtlarla yapılır
+export function gercekte(f) {
+  if (!V.deneme) return f();
+  const tut = { ...V };
+  ayir(null);
+  try { return f(); } finally { const { kalemler } = V; Object.assign(V, tut, { kalemler }); gezinti.deneme = V.deneme.id; document.body.classList.add('deneme'); }
+}
+// Verilmiş bütün satın alma numaraları (denemelerinkiler de): aynı numara iki kez verilmesin
+export const alimNolari = () => [HAM, ...denemeler().map((x) => denemeAl(x.id))].flatMap((y) => [...y.maliyet.filter((m) => m.kapsam === 'satinalma').map((m) => m.kod), ...y.hareket.flatMap((h) => sipKodlari(h.notlar))]);
+// Denemenin bütün kartları silinir; gerçek tablolarda karşılığı yoktur
+export async function denemeSil(no) { hataVarsa((await sb.from('nakit_ayarlar').delete().like('anahtar', `deneme:${no}:%`)).error); }
 
 // ------------------------------------------------------------------ malzeme listeleri
 // kalemler.aciklama "Liste: Yedek | Tür: Hortum | Marka: … | Ölçü: 12 mm | Yer: …" biçiminde tutulur; not kalemler.durum alanındadır.
@@ -632,12 +682,13 @@ export function maliyetOzeti(t, kalemler) {
     { k: 'motor', ad: 'Motor, tahrik ve elektrik', plan: motor.length ? topla(motor, eur('plan_toplam')) : null, ger: topla(motor.filter((m) => !siparisli.has('t:' + m.urun)), eur('gerceklesen')) + alinan('Motor, tahrik ve elektrik'), git: `#/maliyet/tekne/${s.id}` },
     { k: 'kabuk', ad: 'Kabuk malzemesi', plan: kabuk.length ? topla(kabuk, eur('plan_toplam')) : null, ger: alinan('Kabuk malzemesi'), git: `#/maliyet/kabuk/${1 + kabukModelleri().indexOf(s.model)}` },
     { k: 'donanim', ad: kalemler.length ? `Donanım, ${kalemler.length} ürün` : 'Donanım', plan: fiyatli.length ? topla(fiyatli, (k) => fiyat.get(kalemAnahtar(k)) * (Number(k.adet) || 0)) : null,
-      planYazi: !kalemler.length ? 'Liste yok' : fiyatli.length ? '' : 'Fiyat bekliyor', planNot: fiyatli.length && fiyatli.length < kalemler.length ? `${fiyatli.length} ürün fiyatlı` : '', not: ekSayi ? `${ekSayi} yedek ve opsiyonel hariç` : '', ger: alinan('Donanım'), git: s.sayfa_id ? `#/envanter/${s.sayfa_id}` : '' },
+      planYazi: !kalemler.length ? 'Liste yok' : fiyatli.length ? '' : 'Fiyat bekliyor', planNot: fiyatli.length && fiyatli.length < kalemler.length ? `${fiyatli.length} ürün fiyatlı` : '', not: ekSayi ? `${ekSayi} yedek ve opsiyonel hariç` : '', ger: alinan('Donanım'), git: s.sayfa_id && !V.deneme ? `#/envanter/${s.sayfa_id}` : '' },
     { k: 'iscilik', ad: 'İşçilik payı', iscilik: iscilik[0] || null, plan: iscilikVar ? topla(iscilik, eur('plan_toplam')) : null, planYazi: iscilikVar ? '' : 'Girilmedi', ger: topla(iscilik, eur('gerceklesen')), gerYazi: iscilikVar ? '' : 'Girilmedi' },
   ];
   if (asama.length) satirlar.push({ k: 'uretim', ad: 'Üretim aşamalarına yazılanlar', plan: topla(asama, eur('plan_toplam')), ger: topla(asama, eur('gerceklesen')) });
   const ekler = t.alimlar.flatMap((a) => a.ekler), ekG = topla(ekler.filter((x) => x.h), (x) => x.eur), ekP = topla(ekler.filter((x) => x.p), (x) => x.eur);
   if (ekler.length) satirlar.push({ k: 'ek', ad: 'Ek masraf (benzin, nakliye, yol)', plan: ekP ? ekG + ekP : null, ger: ekG, planNot: ekP ? `${eu(ekP)} ödenecek` : '' });
+  if (alim.some((m) => m.bolum === 'Opsiyonlar')) satirlar.push({ k: 'opsiyon', ad: 'Müşterinin opsiyonları', plan: null, ger: alinan('Opsiyonlar'), git: `#/secim/${s.id}/opsiyon` });
   const digerG = alinan('Diğer') + topla(baska, harEUR);
   if (digerG || alim.some((m) => m.bolum === 'Diğer')) satirlar.push({ k: 'diger', ad: 'Liste dışı alım ve ödemeler', plan: null, ger: digerG });
   const plan = topla(satirlar, (x) => x.plan), ger = topla(satirlar, (x) => x.ger);

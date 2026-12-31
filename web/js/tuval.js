@@ -9,13 +9,15 @@ export function yazilariYukle(yuzey) {
     return yuklenen.get(k);
   }));
 }
+// yer: sayfaların dizileceği kutu; her sayfa kendi canvas'ına çizilir, artan eski sayfalar bitir() ile kalkar
 export class Tuval extends Yuzey {
-  constructor(tuval, genislik, yazilar = {}) {
-    super(yazilar);
-    this.o = genislik / A4.en; tuval.width = Math.round(genislik); tuval.height = Math.round(A4.boy * this.o);
-    this.c = tuval.getContext('2d');
+  constructor(yer, genislik, yazilar = {}) { super(yazilar); this.yer = yer; this.genislik = genislik; this.o = genislik / A4.en; this.no = 0; this.c = document.createElement('canvas').getContext('2d'); }
+  sayfa() {
+    const t = this.yer.children[this.no++] || this.yer.appendChild(document.createElement('canvas'));
+    t.width = Math.round(this.genislik); t.height = Math.round(A4.boy * this.o);
+    this.c = t.getContext('2d'); this.c.setTransform(this.o, 0, 0, this.o, 0, 0); this.c.fillStyle = '#FFFFFF'; this.c.fillRect(0, 0, A4.en, A4.boy); return this;
   }
-  sayfa() { this.c.setTransform(this.o, 0, 0, this.o, 0, 0); this.c.fillStyle = '#FFFFFF'; this.c.fillRect(0, 0, A4.en, A4.boy); return this; }
+  bitir() { while (this.yer.children.length > this.no) this.yer.lastElementChild.remove(); }
   resimEkle(ad, r) { this.resimler[ad] = r; }
   yaz(x, y, metin, boy, { kalin = false, yazi = kalin, r = '#14222E', sag = false, orta = false, aralik = 0 } = {}) {
     const g = this.harfDizi(metin, yazi), c = this.c;

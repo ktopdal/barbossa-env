@@ -1,7 +1,7 @@
 // Barbossa ERP - müşteriler: adaydan teslime aşamalar, iletişim, müşteri carisi
 // Yazışma Kommo'da kalır; buraya yalnız ciddi görüşülen ve sipariş veren müşteri girer.
 import { $, $$, icerik, esc, ikon, baslik, bekci, bildir, sade, dosyaMetni, indir, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, tekneOzeti, kayitlar, kayitYaz, kayitSil, musteri, gunAy, tTarih, gunEkle, bugun, dv, eu, topla, harEUR, alinanKur } from './veri.js';
+import { V, yukle, denemeler, tekneOzeti, kayitlar, kayitYaz, kayitSil, musteri, gunAy, tTarih, gunEkle, bugun, dv, eu, topla, harEUR, alinanKur } from './veri.js';
 import { formModal, paraGirisi, hareketSatir, planSatir, baglaSatirlar } from './formlar.js';
 import { iletisimDugmeleri } from './tedarikci.js';
 import { yeniTekne } from './tekne.js';
@@ -79,7 +79,10 @@ export async function gorMusteriler() {
   };
   $('#m-ara').oninput = (e) => { ara = e.target.value; ciz(); };
   ciz();
+  icerik.insertAdjacentHTML('beforeend', denemeHtml());
 }
+// Deneme siparişleri yukarıdaki hiçbir sayıya girmez; en altta ayrı durur
+export const denemeHtml = () => { const l = denemeler(); return l.length ? `<section class="bolum"><h2>Deneme</h2><div class="liste">${l.map((s) => `<a class="kalem" href="#/tekne/${s.id}"><span class="esnek"><span class="ad">${esc(musteri(s))}</span><span class="soluk" style="display:block">${esc([s.model, s.teslim_hedefi ? `teslim ${gunAy(s.teslim_hedefi, true)}` : ''].filter(Boolean).join(', '))}. Hiçbir hesaba girmez.</span></span><span class="rozet uyari">Deneme</span></a>`).join('')}</div></section>` : ''; };
 
 // ------------------------------------------------------------------ müşteri sayfası ve carisi
 export async function gorMusteri(key) {

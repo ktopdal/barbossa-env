@@ -1,9 +1,11 @@
-// Barbossa ERP - müşteri özetinin tek sayfası. Yalnız çizer: ne yazacağını veriden (v) alır, veritabanına bakmaz.
-// Aynı işlev PDF'i de (pdf.js) ekrandaki önizlemeyi de (tuval.js) çizer. Sayfa her zaman bir tanedir: satır boyu, fotoğraf boyu ve aralıklar sayfayı dolduracak ölçüye gelir.
-import { A4 } from './pdf.js';
+// Barbossa ERP - müşteri özetinin sayfaları. Yalnız çizer: ne yazacağını veriden (v) alır, veritabanına bakmaz.
+// Aynı işlev PDF'i de (pdf.js) ekrandaki önizlemeyi de (tuval.js) çizer. Yapım ve hesap hep tek sayfadır: satır boyu, fotoğraf boyu ve aralıklar sayfayı dolduracak ölçüye gelir.
+// Kişiselleştirme (v.kisi) ve opsiyonlar (v.ops) girildiyse arkasında birer sayfaları olur.
+import { A4, kutuYolu } from './pdf.js';
 import { sema, SIRA, LOGO } from './tekneciz.js';
-import { AYLAR, dv, tTarih, gunEkle } from './veri.js';
+import { AYLAR, dv, tTarih } from './veri.js';
 import { ekSi } from './ortak.js';
+import { GORUNUM } from './gorsel.js';
 
 const LAC = '#0E2340', ALTIN = '#C9A46A', ALTIN_YAZI = '#866428', ACIK_ALTIN = '#E9D3A8', KUM = '#F6F1E8', CIZ = '#DED5C6', YAZI = '#14243A', SOLUK = '#5A6776', UYARI = '#A03A17', BEYAZ = '#FFFFFF';
 const K = 34, EN = A4.en - 2 * K, ALT = 25;
@@ -11,8 +13,14 @@ const gun = (iso) => `${Number(iso.slice(8))} ${AYLAR[Number(iso.slice(5, 7)) - 
 const farkGun = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const surer = (x) => Number(x.h) > 0 && Number(x.h) < 1;
 const adim = (l) => l.filter((x) => Number(x.h) >= 1).length;
+// Müşterinin renkleriyle çizim: gövde kendi renginde, üst bina ve güverte seçilen renkte, içeride kalan parçalar beyaz jelkot
+const IC = '#F1F2F0', USTTE = ['Üst bina', 'Üst güverte', 'Muhtelif kapaklar'];
+const parcaRengi = (v, ad) => (!v.renk ? null : esit(ad, 'Alt gövde') ? v.renk.g : USTTE.some((x) => esit(x, ad)) ? v.renk.u : IC);
+const kanal = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), parlaklik = (h) => { const [r, g, b] = kanal(h); return (r * 0.3 + g * 0.59 + b * 0.11) / 255; };
+const karis = (a, b, k) => '#' + kanal(a).map((x, i) => Math.round(x + (kanal(b)[i] - x) * k).toString(16).padStart(2, '0')).join('');
 
 export function belgeCiz(p, v) {
+  const sayfaSayisi = 1 + !!v.kisi + !!v.ops;
   const yaz = (x, y, m, b, o) => p.yaz(x, y, m, b, { r: YAZI, ...o }), para = (n) => dv(n, v.para);
   const bitti = adim(v.parcalar) + adim(v.asamalar), toplam = v.parcalar.length + v.asamalar.length;
   const baslik = (x, y, en, ad, sag = '', r = SOLUK) => {
@@ -107,7 +115,7 @@ export function belgeCiz(p, v) {
     tablo(K, y + 17, [['Tarih', 75], ['Açıklama', solEn - 75 - 54 - 58], ['Ödenen', 54, true], ['Kalan', 58, true]], dokum, h, f);
     if (plan.length) {
       baslik(sagX, y, sagEn, 'Ödeme günleri', v.gecen ? `günü geçen ${para(v.gecen)}` : '', UYARI);
-      tablo(sagX, y + 17, [['Taksit', sagEn - 46 - 47 - 48], ['Gün', 46], ['Tutar', 47, true], ['Kalan', 48, true]], plan, h, f);
+      tablo(sagX, y + 17, [['Taksit', sagEn - 45 - 44 - 45], ['Gün', 45], ['Tutar', 44, true], ['Kalan', 45, true]], plan, h, f);
     }
   } };
 
@@ -130,9 +138,10 @@ export function belgeCiz(p, v) {
         if (iki) yaz(K + 16, m + 3 + iki * 1.35, `tahmini bitiş ${gun(x.bit)}`, 7.4, { r: SOLUK });
         if (l) {
           const o = { x: cx - S.en[0] * ck, y: m - (l.ust + l.alt) / 2 * ck, k: ck };
-          p.yol(l.yol, { ...o, dolgu: hz ? LAC : sr ? '#F4E7CD' : '#FBFAF7', cizgi: hz ? LAC : sr ? ALTIN : '#A9B4C0', kalinlik: 0.7 * yk });
-          for (const c of l.cam || []) p.yol(c, { ...o, dolgu: hz ? ALTIN : '#E6E9EC' });
-          for (const c of l.cizgi || []) p.yol(c, { ...o, cizgi: hz ? '#6F86A3' : '#C6CED6', kalinlik: 0.45 });
+          const rk = (hz || sr) && parcaRengi(v, x.ad); // başlanan parça müşterinin rengini alır; yapılanın çizgisi altın, bitenin lacivert
+          p.yol(l.yol, { ...o, dolgu: rk || (hz ? LAC : sr ? '#F4E7CD' : '#FBFAF7'), cizgi: hz ? LAC : sr ? ALTIN : '#A9B4C0', kalinlik: (rk ? 1.1 : 0.7) * yk });
+          for (const c of l.cam || []) p.yol(c, { ...o, dolgu: rk ? '#1E2B39' : hz ? ALTIN : '#E6E9EC' });
+          for (const c of l.cizgi || []) p.yol(c, { ...o, cizgi: rk ? karis(rk, parlaklik(rk) < 0.5 ? '#FFFFFF' : '#14243A', 0.32) : hz ? '#6F86A3' : '#C6CED6', kalinlik: 0.45 });
         }
         t += h;
       });
@@ -188,11 +197,12 @@ export function belgeCiz(p, v) {
     : [...(donem.length ? [{ b: () => donemBoy(EN), ciz: (y) => donemCiz(K, y, EN) }] : []), ...(not ? [{ b: () => notBoy(EN), ciz: (y) => notCiz(K, y, EN, notBoy(EN)) }] : [])];
 
   // ---------------------------------------------------------------- alt şerit
-  const altSerit = () => {
-    p.dolgu(0, A4.boy - ALT, A4.en, ALT, LAC); const y = A4.boy - 9;
+  const altSerit = (no = 1) => {
+    p.dolgu(0, A4.boy - ALT, A4.en, ALT, LAC); const y = A4.boy - 9, sag = sayfaSayisi > 1 ? A4.en - K - 24 : A4.en - K;
     yaz(K, y, 'Barbossa Marine & Yacht', 8.6, { kalin: true, r: BEYAZ });
     yaz(K + p.en('Barbossa Marine & Yacht', 8.6, true) + 10, y, v.iletisim, 8.6, { r: '#C3CEDA' });
-    if (v.sonraki) yaz(A4.en - K, y, `Sonraki bilgilendirme ${gunYil(v.sonraki)}`, 8.6, { r: ACIK_ALTIN, sag: true });
+    if (v.sonraki) yaz(sag, y, `Sonraki bilgilendirme ${gunYil(v.sonraki)}`, 8.6, { r: ACIK_ALTIN, sag: true });
+    if (sayfaSayisi > 1) yaz(A4.en - K, y, `${no} / ${sayfaSayisi}`, 8.6, { kalin: true, r: BEYAZ, sag: true });
   };
 
   // ---------------------------------------------------------------- yerleştir: bütün bölümler sayfayı tam doldursun
@@ -210,7 +220,84 @@ export function belgeCiz(p, v) {
   let y = H + 2 + ara;
   for (const x of bolum) { x.ciz(y, s, ek); y += (x.foto ? x.b(s, ek) : x.b(s)) + ara; }
   altSerit();
+  if (v.kisi) { p.sayfa(); kisiSayfasi(p, v, { yaz, baslik }); altSerit(2); }
+  if (v.ops) { p.sayfa(); opsiyonSayfasi(p, v, { yaz, baslik }); altSerit(sayfaSayisi); }
   return { sigdi: boyT(s, ek) <= yer + 0.5, olcek: s, bos: Math.round(A4.boy - ALT - y + ara), notKesildi: !!not && notSatir(notEn()).length > notSinir };
+}
+
+// ------------------------------------------------------------------ arka sayfaların üst şeridi
+function ustSerit(p, v, ad) {
+  const H = 56;
+  p.dolgu(0, 0, A4.en, H, LAC); p.dolgu(0, H, A4.en, 2, ALTIN);
+  p.yol(LOGO, { x: K, y: 8, k: 40 / 1000, dolgu: BEYAZ, tek: true });
+  p.yaz(K + 37, 29, ad, 19, { yazi: 'baslik', r: BEYAZ }); p.yaz(K + 37, 44, `${v.model}, ${v.ad}`, 9.4, { r: '#C3CEDA' });
+  p.yaz(A4.en - K, 44, gunYil(v.gun), 9.4, { r: ACIK_ALTIN, sag: true });
+  return H + 2;
+}
+// Aynı boyda, sayfa enini dolduran fotoğraf sırası; her biri kendi en-boy oranına yakın. boy: istenen, dönen: çizilen boy
+const oran = (p, g) => { const r = p.resimler[`g:${g}`]; return Math.min(1.95, Math.max(0.95, r.en / r.boy)); };
+const siraBoyu = (p, l, enCok) => Math.min(enCok, (EN - 8 * (l.length - 1)) / l.reduce((t, g) => t + oran(p, g), 0) * 1.12); // en çok sekizde biri kırpılır
+function fotoSirasi(p, l, y, h) {
+  const ara = 8, t = l.reduce((a, g) => a + oran(p, g), 0); let x = K;
+  l.forEach((g) => { const w = (EN - ara * (l.length - 1)) * oran(p, g) / t; p.resimCiz(`g:${g}`, x, y, w, h, { yaricap: 4 }); numaralar(p, g, x, y, w, h); p.yaz(x, y + h + 9.5, GORUNUM[g][0], 7.8, { r: SOLUK }); x += w + ara; });
+}
+// Döşeme numaraları fotoğrafın üstünde: 1 havuzluk, 2 salon, 3 güneşlenme alanı; yer, fotoğrafın yüzdesi olarak
+const NUMARA = { side: [['1', 0.2, 0.62], ['3', 0.71, 0.535]], top: [['3', 0.765, 0.37]], salon: [['2', 0.56, 0.5]], 'a8-cockpit': [['1', 0.62, 0.62]] };
+function numaralar(p, g, x, y, w, h) {
+  const r = p.resimler[`g:${g}`]; if (!r) return;
+  const o = Math.max(w / r.en, h / r.boy), kx = (r.en * o - w) / 2, ky = (r.boy * o - h) / 2;
+  for (const [no, a, b] of NUMARA[g] || []) { const cx = x + a * r.en * o - kx, cy = y + b * r.boy * o - ky; if (cx < x + 9 || cx > x + w - 9 || cy < y + 9 || cy > y + h - 9) continue; p.daire(cx, cy, 6.6, { dolgu: LAC, cizgi: BEYAZ, kalinlik: 1.2 }); p.yaz(cx, cy + 3, no, 8.4, { kalin: true, r: BEYAZ, orta: true }); }
+}
+
+// ------------------------------------------------------------------ kişiselleştirme: teknenin seçilen renklerdeki hâli ve seçim kartları
+function kisiSayfasi(p, v, { yaz, baslik }) {
+  const { l, f } = v.kisi, var_ = (f || []).filter((g) => p.resimler[`g:${g}`]), ana = var_[0], kucuk = var_.slice(1), alt = A4.boy - ALT - 12;
+  let y = ustSerit(p, v, 'Kişiselleştirme') + 14;
+  const SUTUN = 5, ara = 9, w = (EN - ara * (SUTUN - 1)) / SUTUN, satir = Math.ceil(l.length / SUTUN), bos = l.filter((x) => !x.d).length;
+  const yazi = (x) => { const m = p.satirlar(x.d || 'Henüz seçilmedi', w, 8.8, true); return m.length > 2 ? [m[0], m.slice(1).join(' ')] : m; }, yaziBoy = Math.max(...l.map((x) => yazi(x).length)) * 10.4 + 26;
+  // Yer paylaşımı: kartların resmi en az 46 punto; kalan yer fotoğrafların
+  const sabit = 20 + satir * (yaziBoy + ara) + 16, kart0 = 62, bosluk = alt - y - sabit - satir * kart0, kucukB = kucuk.length ? siraBoyu(p, kucuk, 128) : 0;
+  let anaB = ana ? Math.min(EN * 9 / 16, bosluk - (kucuk.length ? kucukB + 23 : 0) - 16) : 0;
+  if (ana) { p.resimCiz(`g:${ana}`, K, y, EN, anaB, { yaricap: 5 }); numaralar(p, ana, K, y, EN, anaB); y += anaB + 9; }
+  if (kucuk.length) { fotoSirasi(p, kucuk, y, kucukB); y += kucukB + 14 + 9; }
+  if (ana) y += 4;
+  baslik(K, y, EN, 'Seçimleriniz', bos ? `${bos} seçim bekleniyor` : 'hepsi seçildi', bos ? UYARI : SOLUK); y += 26;
+  const kart = Math.min(96, (alt - 14 - y) / satir - yaziBoy - ara);
+  l.forEach((x, i) => {
+    const kx = K + (i % SUTUN) * (w + ara), ky = y + Math.floor(i / SUTUN) * (kart + yaziBoy + ara), g = x.g && p.resimler[`s:${x.g}`];
+    if (g) p.resimCiz(`s:${x.g}`, kx, ky, w, kart, { yaricap: 4 });
+    else if (x.renk) p.kutu(kx, ky, w, kart, { dolgu: x.renk, cizgi: parlaklik(x.renk) > 0.75 ? '#C9CED3' : x.renk, kalinlik: 0.7, yaricap: 4 });
+    else { p.kutu(kx, ky, w, kart, { dolgu: '#FBFAF7', yaricap: 4 }); p.yol(kutuYolu(kx, ky, w, kart, 4), { cizgi: x.d ? CIZ : ALTIN, kalinlik: 0.9, kesik: x.d ? null : [3, 2.4] }); if (!x.d) yaz(kx + w / 2, ky + kart / 2 + 5, '?', 15, { yazi: 'baslik', r: ALTIN_YAZI, orta: true }); }
+    if (x.no) { p.daire(kx + 10, ky + 10, 6.6, { dolgu: LAC, cizgi: BEYAZ, kalinlik: 1.2 }); yaz(kx + 10, ky + 13, String(x.no), 8.4, { kalin: true, r: BEYAZ, orta: true }); }
+    const ad = x.ad.replace(/ \(.*\)$/, ''); let t = ky + kart + 10;
+    yaz(kx, t, ad, p.sigan(ad, 7.8, w), { r: SOLUK });
+    yazi(x).forEach((m) => { t += 10.4; yaz(kx, t, m, p.sigan(m, 8.8, w, true), { kalin: true, r: x.d ? YAZI : UYARI }); });
+    const son = x.d ? x.kod : x.son ? `En geç ${gunYil(x.son)}` : '';
+    if (son) yaz(kx, t + 9.6, son, p.sigan(son, 7.8, w), { r: x.d ? SOLUK : UYARI });
+  });
+  yaz(K, alt, 'Görseller seçimlerinizle hazırlanmıştır; ekranda ve baskıda renk tonu gerçeğinden farklı görünebilir.', 7.4, { r: SOLUK });
+}
+
+// ------------------------------------------------------------------ opsiyonlar: alınanlar, tekneye dahil olanlar, motor ve imzalı belgeler
+function opsiyonSayfasi(p, v, { yaz, baslik }) {
+  const alt = A4.boy - ALT - 12, y0 = ustSerit(p, v, 'Opsiyonlar') + 16, w = (EN - 24) / 2, foto = (v.kisi?.e || []).filter((g) => p.resimler[`g:${g}`]);
+  // İki sütun, yukarıdan aşağı dolar; sütunların boyu birbirine yakın olsun
+  const olc = (l, f, notlu) => l.map((x) => { const ad = p.satirlar(x.ad, w - 20, f, true), not = notlu && x.not ? p.satirlar(x.not, w - 20, f - 1) : []; return { x, ad, not, b: ad.length * (f + 2.6) + not.length * (f + 1.2) + (notlu ? 8 : 5) }; });
+  const bol = (l) => { const top = l.reduce((t, x) => t + x.b, 0); let n = 0, t = 0; while (n < l.length && t + l[n].b / 2 <= top / 2) t += l[n++].b; n = Math.max(n, Math.min(1, l.length)); const s = [l.slice(0, n), l.slice(n)]; return { s, b: Math.max(...s.map((k) => k.reduce((a, x) => a + x.b, 0))) }; };
+  const ciz = (l, y, f, isaret) => { const { s, b } = bol(l); s.forEach((k, i) => { let t = y; const x = K + i * (w + 24); for (const o of k) { isaret(x + 6, t + f * 0.62); o.ad.forEach((m, j) => yaz(x + 20, t + f + j * (f + 2.6), m, f, { kalin: true })); o.not.forEach((m, j) => yaz(x + 20, t + f + (o.ad.length - 1) * (f + 2.6) + (j + 1) * (f + 1.2), m, f - 1, { r: SOLUK })); t += o.b; } }); return y + b; };
+  const kutular = [v.motor && ['Motor', v.motor], v.belge?.length && ['İmzaladığınız belgeler', v.belge.join(', ')]].filter(Boolean), kutuB = kutular.length ? 38 : 0;
+  // Sığmazsa önce dahil olanların açıklaması kalkar, sonra yazı küçülür
+  let f = 9.8, notlu = true, A, B;
+  for (;;) { A = olc(v.ops.l, f, true); B = olc(v.ops.dahil, f - 1, notlu); if (y0 + 26 + bol(A).b + 16 + 26 + bol(B).b + 14 + kutuB <= alt || (f <= 7.4 && !notlu)) break; if (notlu) notlu = false; else f -= 0.3; }
+  // Artan yer: önce fotoğraflara, sonra bölümlerin arasına
+  const boyA = 26 + bol(A).b, boyB = v.ops.dahil.length ? 26 + bol(B).b : 0, dolu = boyA + (boyB ? 16 + boyB : 0) + (kutuB ? 14 + kutuB : 0), yer = alt - y0 - dolu - 16 - 13;
+  const h = foto.length && yer >= 96 ? Math.min(yer, siraBoyu(p, foto, 250)) : 0, bosluk = Math.min(18, Math.max(0, alt - y0 - dolu - (h ? h + 29 : 0)) / 4);
+  let y = y0;
+  baslik(K, y, EN, 'Seçtiğiniz opsiyonlar', `${v.ops.l.length} opsiyon`);
+  y = ciz(A, y + 26, f, (x, t) => { p.daire(x, t, 5.6, { dolgu: LAC }); p.yol('M-2.6 0.1L-0.7 2.1L2.8 -2', { x, y: t, cizgi: ACIK_ALTIN, kalinlik: 1.4 }); }) + 16 + bosluk;
+  if (boyB) { baslik(K, y, EN, 'Teknenize dahil olanlar', 'ek ücret alınmaz'); y = ciz(B, y + 26, f - 1, (x, t) => p.daire(x, t, 2, { dolgu: ALTIN })) + 14 + bosluk; }
+  if (kutuB) { const kw = (EN - 10 * (kutular.length - 1)) / kutular.length; kutular.forEach(([ad, m], i) => { const x = K + i * (kw + 10); p.kutu(x, y, kw, kutuB, { dolgu: KUM, yaricap: 4 }); yaz(x + 11, y + 14, ad, 7.8, { r: SOLUK }); yaz(x + 11, y + 28, m, p.sigan(m, 10.4, kw - 22, true), { kalin: true, r: LAC }); }); y += kutuB + 16 + bosluk; }
+  if (h) fotoSirasi(p, foto, y, h);
 }
 const esit = (a, b) => a.toLocaleLowerCase('tr-TR').trim() === String(b).toLocaleLowerCase('tr-TR').trim();
 const sirasi = (ad) => { const i = SIRA.findIndex((x) => esit(x, ad)); return i < 0 ? -1 : i; };

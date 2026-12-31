@@ -1,12 +1,12 @@
 // Barbossa ERP - satın almacıya giden talep: metin, PDF, Excel ve CSV
 // Kural: bunların hiçbirinde fiyat yazmaz. Bu dosya talep satırından yalnız aşağıdaki alanları alır.
 import { adetFmt, dosyaMetni } from './ortak.js';
-import { sipAd, gunAy, tTarih, tedAd, tedAnahtar } from './veri.js';
+import { V, sipAd, gunAy, tTarih, tedAd, tedAnahtar } from './veri.js';
 import { xlsx, BICIM } from './excel.js';
 import { Pdf, A4 } from './pdf.js';
 
 const KOLON = ['No', 'Tedarikçi', 'Ürün', 'Ölçü, marka, kod', 'Miktar', 'Birim'];
-export const siparisTeknesi = (a) => (a.tekne ? sipAd(a.tekne) : 'Genel');
+export const siparisTeknesi = (a) => (a.tekne ? sipAd(a.tekne) : 'Genel') + (V.deneme ? ' (DENEME, alım yapılmayacak)' : '');
 
 // Tedarikçiye göre sıralı, fiyatsız satırlar; tedarikçisi olmayanlar sonda
 function kalemler(a) {

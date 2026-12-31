@@ -1,8 +1,9 @@
 // Barbossa ERP - satın alma: talep yazma, talepler, ödenecekler, hortum ve kablo toplamları
 // "Sipariş" yalnız müşterinin tekne siparişidir; buradaki her şey satın alma talebidir.
 import { sb, D, $, $$, icerik, esc, ikon, adetFmt, baslik, bekci, gezinti, bildir, hataVarsa, sayiOku, sayiYaz, sade, excelDugme } from './ortak.js';
-import { V, PIYASA, AYRAC, yukle, kalemleriYukle, ekKalem, kalemAnahtar, kodlar, topluCins, bugun, gunAy, dv, eurDeger, topla, sipAd, sipKodlari, sonFiyatlar, tedAd, tedAnahtar, parcaYaz, paraKumesi, tedarikciBorclari } from './veri.js';
+import { V, PIYASA, AYRAC, yukle, kalemleriYukle, ekKalem, kalemAnahtar, kodlar, topluCins, bugun, gunAy, dv, eurDeger, topla, sipAd, alimNolari, sonFiyatlar, tedAd, tedAnahtar, parcaYaz, paraKumesi, tedarikciBorclari } from './veri.js';
 import { formModal, baglaSatirlar } from './formlar.js';
+import { opsiyonUrunleri } from './opsiyon.js';
 import { odemePenceresi } from './fis.js';
 import { listeIndir } from './yedek.js';
 
@@ -24,8 +25,11 @@ export function alimSatir(a, tekneli = true) {
 
 // ------------------------------------------------------------------ alınabilecekler: teknenin listesi, motor ve elektrik, kabuk malzemesi
 // Aynı cins hortum ve kablolar tek satırda toplanır; hangi hatlara gittiği satırın altında yazar.
+// Müşterinin seçtiği opsiyonların ürünleri en üstte ayrı gruptur; ürün listede "Opsiyonel" diye duruyorsa o satır kullanılır, iki kez yazılmaz.
+export const OPS = 'Opsiyonlar';
 export function alinacaklar(tekne) {
   const s = V.siparisler.find((x) => x.id === tekne), sayfa = s ? s.sayfa_id : D.sayfalar.find((x) => x.tur === 'genel')?.id;
+  const ops = s ? opsiyonUrunleri(s) : [], secilen = new Set(ops.map((u) => u.a));
   const grup = new Map(D.gruplar.map((g) => [g.id, g.ad])), fiyat = sonFiyatlar(), l = [], cins = new Map();
   const ekle = (k, kaynak) => {
     const c = topluCins(kaynak);
@@ -36,7 +40,8 @@ export function alinacaklar(tekne) {
     b.a += AYRAC + k.a; b.miktar = yuv((Number(b.miktar) || 0) + (Number(k.miktar) || 0)); b.ted = b.ted || k.ted; b.hatlar.push(hat);
     if (b.fiyat == null) b.fiyat = k.fiyat;
   };
-  for (const k of (V.kalemler || []).filter((x) => x.sayfa_id === sayfa)) ekle({ a: kalemAnahtar(k), urun: k.urun, olcu: [k.olcu, k.tedarikci_kodu].filter(Boolean).join(', '), marka: k.marka, yer: k.yer, liste: ekKalem(k), ted: k.tedarikci, miktar: k.adet, birim: k.birim, grup: grup.get(k.grup_id) || 'Donanım', bolum: s ? 'Donanım' : 'Genel', not: k.not }, k);
+  for (const u of ops) l.push({ a: u.a, urun: u.urun, olcu: u.olcu, marka: '', yer: u.o.ad, liste: '', ted: u.kalem?.tedarikci || '', miktar: u.miktar, birim: u.birim, grup: OPS, bolum: OPS, not: u.o.not });
+  for (const k of (V.kalemler || []).filter((x) => x.sayfa_id === sayfa && !secilen.has(kalemAnahtar(x)))) ekle({ a: kalemAnahtar(k), urun: k.urun, olcu: [k.olcu, k.tedarikci_kodu].filter(Boolean).join(', '), marka: k.marka, yer: k.yer, liste: ekKalem(k), ted: k.tedarikci, miktar: k.adet, birim: k.birim, grup: grup.get(k.grup_id) || 'Donanım', bolum: s ? 'Donanım' : 'Genel', not: k.not }, k);
   if (s) for (const m of V.maliyet) {
     const tekneye = m.kapsam === 'tekne' && m.siparis_id === s.id && m.bolum !== 'İşçilik' && m.birim !== 'dahil' && (m.plan_toplam == null || Number(m.plan_toplam) !== 0) && !/^(Egzoz|Motor) (setine|fiyatına) dahil/.test(m.notlar), kabuk = m.kapsam === 'kabuk' && m.model === s.model;
     if (tekneye) ekle({ a: 't:' + m.urun, urun: m.urun, olcu: m.marka, marka: '', yer: m.sistem, liste: '', ted: m.tedarikci, miktar: m.miktar, birim: m.birim, grup: m.bolum === 'Motor Bileşenleri' ? 'Motor ve tahrik' : m.bolum === 'Genel Elektrik' ? 'Motor elektriği' : m.bolum || 'Diğer', bolum: 'Motor, tahrik ve elektrik', fiyat: eurDeger(m.plan_birim, m.doviz), not: m.notlar }, { ...m, olcu: m.marka });
@@ -74,6 +79,7 @@ export function taslagaEkle(tekne, a) {
 
 // ------------------------------------------------------------------ satın alma ekranı ve sekmeleri
 const sekmeler = (secili) => {
+  if (V.deneme) return ''; // öteki sekmeler gerçek kayıtları gösterir
   const say = { talepler: V.alim.filter((a) => !a.bitti).length, odenecek: tedarikciBorclari().filter((b) => b.borcE > 0).length };
   return `<nav class="sekmeler" aria-label="Satın alma bölümleri">${[['yeni', 'Yeni talep', '#/satinalma'], ['talepler', 'Talepler', '#/satinalma/talepler'], ['odenecek', 'Ödenecekler', '#/satinalma/odenecek'], ['hortum', 'Hortum ve kablo', '#/satinalma/hortum']]
     .map(([k, ad, h]) => `<a href="${h}" ${k === secili ? 'aria-current="page"' : ''}>${ad}${say[k] ? `<span class="adet">${say[k]}</span>` : ''}</a>`).join('')}</nav>`;
@@ -90,7 +96,7 @@ export async function gorSatinalma(sekme = 'yeni', q = '') {
 // ------------------------------------------------------------------ yeni talep: solda ürün listesi, sağda talep
 const S = { grup: '', ara: '', fiyatli: (() => { try { return localStorage.getItem('barbossa-fiyatli') === '1'; } catch { return false; } })() };
 function yeniTalep(q) {
-  const p = new URLSearchParams(q || ''), kod = p.get('kod');
+  const p = new URLSearchParams(q || ''), kod = p.get('kod'), donus = V.deneme ? `#/tekne/${V.deneme.id}` : '#/satinalma/talepler';
   let E;
   if (kod) {
     const a = V.alim.find((x) => x.kod === kod);
@@ -108,6 +114,8 @@ function yeniTalep(q) {
   const gruplar = [...new Set(kaynak.map((k) => k.grup))], tedler = [...new Map(kaynak.filter((k) => k.ted).map((k) => [tedAnahtar(k.ted), tedAd(k.ted)]))].sort((a, b) => a[1].localeCompare(b[1], 'tr'));
   if (p.has('grup')) S.grup = 'g:' + p.get('grup');
   if (S.grup && !kaynak.some((k) => suz(k))) S.grup = '';
+  // Sipariş sayfasından "satın almaya geç": daha istenmemiş opsiyon ürünleri seçili gelir
+  if (!kod && p.get('sec') === 'opsiyon') { const var_ = new Set(E.satirlar.flatMap((x) => kodlar(x.a))); E.satirlar.push(...kaynak.filter((k) => k.grup === OPS && !halk(once, k) && !kodlar(k.a).some((x) => var_.has(x))).map(satirYap)); degisti(); history.replaceState(null, '', `#/satinalma?tekne=${E.tekne}`); }
   function suz(k) {
     const g = S.grup, d = g.slice(2);
     return !g || (g[0] === 'g' ? k.grup === d : g[0] === 't' ? (d ? k.ted && tedAnahtar(k.ted) === d : !k.ted) : d === 'yedek' ? !!k.liste : (halk(once, k) || 'yok') === d);
@@ -193,7 +201,7 @@ function yeniTalep(q) {
       { k: 'urun', l: 'Ürün', zorunlu: true }, { k: 'ayr', l: 'Ölçü, marka ya da kod' },
       { k: 'miktar', l: 'Miktar', t: 'sayi', yan: true, zorunlu: true }, { k: 'birim', l: 'Birim' },
       { k: 'tedarikci', l: 'Tedarikçi', t: 'ted', yan: true, bos: PIYASA }, { k: 'fiyat', l: 'Beklenen birim fiyat (€)', t: 'sayi' },
-      { k: 'bolum', l: 'Maliyette nereye yazılsın', t: 'secim', s: (E.tekne ? ['Donanım', 'Motor, tahrik ve elektrik', 'Kabuk malzemesi', 'Diğer'] : ['Genel']).map((b) => [b, b]) },
+      { k: 'bolum', l: 'Maliyette nereye yazılsın', t: 'secim', s: (E.tekne ? ['Donanım', 'Motor, tahrik ve elektrik', 'Kabuk malzemesi', OPS, 'Diğer'] : ['Genel']).map((b) => [b, b]) },
     ], x || { miktar: 1, birim: 'adet', bolum: E.tekne ? 'Donanım' : 'Genel' }, async (y) => {
       if (x) Object.assign(x, y); else E.satirlar.push({ a: '', ...y });
       degisti(); sagCiz();
@@ -206,7 +214,7 @@ function yeniTalep(q) {
     try {
       const yeniKod = await talepKaydet(E, taslak);
       if (!E.kod) { delete yerel.yeni[E.tekne]; sakla(); }
-      if (taslak) { bildir('Taslak kaydedildi'); location.hash = '#/satinalma/talepler'; return; }
+      if (taslak) { bildir('Taslak kaydedildi'); location.hash = donus; return; }
       bildir(!E.kod || E.taslak ? 'Satın alma talebi oluşturuldu' : 'Değişiklikler kaydedildi');
       location.hash = `#/satinalma/${yeniKod}`;
     } catch (x) { console.error(x); dugme.disabled = false; }
@@ -227,7 +235,7 @@ async function talepKaydet(E, taslak) {
   if (!kod) {
     await yukle(); // öteki cihazda verilmiş numarayı da gör
     const g = bugun(), on = `S${g.slice(2, 4)}${g.slice(5, 7)}${g.slice(8, 10)}-`;
-    const kullanilan = [...V.alim.map((a) => a.kod), ...V.hareket.flatMap((h) => sipKodlari(h.notlar))].filter((k) => k.startsWith(on)).map((k) => Number(k.split('-')[1]));
+    const kullanilan = alimNolari().filter((k) => k.startsWith(on)).map((k) => Number(k.split('-')[1]));
     kod = on + (Math.max(0, ...kullanilan) + 1);
   }
   const model = taslak ? 'taslak' : E.gonderildi ? 'gonderildi' : '';

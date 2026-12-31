@@ -1,6 +1,6 @@
 // Barbossa ERP - kayıt pencereleri: para girişi, ödeme, plan, tekne siparişi, maliyet
 import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, sayiOku, sayiYaz, sade } from './ortak.js';
-import { V, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
+import { V, denemeMi, denemeSil, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
 import { tedarikciSec } from './tedarikci.js';
 import { duzenliPenceresi } from './duzenli.js';
 
@@ -58,7 +58,7 @@ export function formModal(baslikMetni, alanlar, kayit, kaydet, sil, { alt = '', 
 }
 const alanHatasi = (metin, alan) => { bildir(metin, true); return Object.assign(new Error(metin), { alan }); };
 
-export const tekneSecenek = (bos = 'Tekneye bağlı değil') => [['', bos], ...V.siparisler.map((s) => [s.id, s.ad])];
+export const tekneSecenek = (bos = 'Tekneye bağlı değil') => [...(V.deneme ? [] : [['', bos]]), ...V.siparisler.map((s) => [s.id, s.ad])]; // denemede yalnız denemenin kendisi
 const secenek = (l, bos) => [...new Set(l)].map((x) => [x, katAdi(x) || bos]);
 
 // ------------------------------------------------------------------ para girişi / ödeme
@@ -265,7 +265,7 @@ export function tekneFormu(s, sonra, silinince) {
     { k: 'onceden_alinan', l: `${tTarih(V.h.kesim)} öncesinde alınan`, t: 'sayi', ek: true, yan: true }, { k: 'acilis_alacagi', l: 'O gün kalan alacak', t: 'sayi', ek: true },
     { k: 'acilis_notu', l: 'Bu tutarların notu', ek: true },
     { k: 'motor_maliyeti', l: 'Motor alış fiyatı (€)', t: 'sayi', ek: true, yan: true },
-    { k: 'sayfa_id', l: 'Malzeme listesi', t: 'secim', ek: true, sayi: true, s: [['', 'Yok'], ...D.sayfalar.filter((x) => x.tur === 'tekne').map((x) => [x.id, x.ad])] },
+    { k: 'sayfa_id', l: 'Malzeme listesi', t: 'secim', ek: true, sayi: true, s: [['', 'Yok'], ...D.sayfalar.filter((x) => x.tur === 'tekne' || x.id === s.sayfa_id).map((x) => [x.id, x.ad])] },
   ], s, async (y) => {
     // Sözleşme = önceden alınan + kalan alacak: biri değişince öteki kendiliğinden düzelir
     const eski = (k) => (s[k] == null || s[k] === '' ? null : Number(s[k])), degisti = (k) => y[k] !== eski(k);
@@ -278,10 +278,12 @@ export function tekneFormu(s, sonra, silinince) {
     hataVarsa((await sb.from('siparisler').update(y).eq('id', s.id)).error);
     bildir('Kaydedildi'); sonra();
   }, async () => {
+    if (denemeMi(s)) { await denemeSil(s.id); bildir('Deneme silindi'); silinince(); return; }
     if (V.hareket.some((h) => h.siparis_id === s.id)) { bildir('Bu siparişe işlenmiş para hareketleri var; önce onları sil ya da başka tekneye taşı.', true); throw new Error('hareketi var'); }
     if (V.maliyet.some((m) => m.siparis_id === s.id && m.kapsam === 'satinalma') && !confirm('Bu teknenin satın alma fişleri de silinecek. Devam edilsin mi?')) throw new Error('vazgeçildi');
+    hataVarsa((await sb.from('nakit_plan').delete().eq('siparis_id', s.id)).error); // yoksa taksitler sahipsiz kalıp nakit planında beklemeye devam ederdi
     hataVarsa((await sb.from('siparisler').delete().eq('id', s.id)).error); bildir('Silindi'); silinince();
-  });
+  }, denemeMi(s) ? { silYazi: 'Denemeyi sil', silSor: 'Deneme siparişi; taksitleri, satın almaları ve seçimleriyle birlikte silinsin mi? Gerçek kayıtlara dokunulmaz.' } : { silSor: 'Sipariş, taksitleri ve üretim satırlarıyla birlikte silinsin mi?' });
 }
 
 // ------------------------------------------------------------------ maliyet kalemi

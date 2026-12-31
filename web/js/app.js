@@ -1,7 +1,7 @@
 // Barbossa ERP - oturum, menü ve yönlendirme (derleme gerektirmez)
 import { GIRIS_ALANI } from './config.js';
 import { sb, D, $, $$, icerik, esc, ikon, ROL_ADI, yetkili, yonetici, bildir, baslik, modal, sayfalarYukle, gezinti, sifreTamamla } from './ortak.js';
-import { V, kalemleriYukle } from './veri.js';
+import { V, yukle, kalemleriYukle, denemeAdresi, ayir, gercekte } from './veri.js';
 import { gorPanel } from './panel.js';
 import { gorSiparisler, gorTekne, gorUretim, yeniTekne } from './tekne.js';
 import { gorMusteriler, gorMusteri, musteriFormu } from './musteri.js';
@@ -15,6 +15,7 @@ import { gorPersonel, paraDagit } from './personel.js';
 import { gorGecmis } from './gecmis.js';
 import { gorHatirlatma, hatirlatmaFormu, gunlukHatirlatma, aktifSayi, kuyrukYaz } from './hatirlatma.js';
 import { gorOzet } from './ozet.js';
+import { gorSecim } from './secim.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
 import { gorKanal, kanalAdi } from './kanal.js';
@@ -87,7 +88,7 @@ const MENU = [
   ['YÖNETİM', [
     ['Ana panel', '#/', /^#?\/?$/, 'panel'],
     ['Hatırlatmalar', '#/hatirlatma', /^#\/hatirlatma/, 'zil', aktifSayi, true],
-    ['Siparişler', '#/siparisler', /^#\/(siparisler|tekne\/)/, 'tekne', () => V.siparisler.length],
+    ['Siparişler', '#/siparisler', /^#\/(siparisler|tekne\/|secim\/)/, 'tekne', () => V.siparisler.length],
     ['Müşteriler', '#/musteriler', /^#\/(musteri|ozet)/, 'musteri'],
     ['Finans', '#/nakit', /^#\/nakit/, 'finans'],
     ['Personel', '#/personel', /^#\/personel/, 'personel', () => V.personel.filter((p) => !p.ayrildi).length],
@@ -153,10 +154,13 @@ function menuIsaretle() {
   if (DIGER.includes(m)) digerAc(true);
   $$('#yan a.md, #alt a').forEach((a) => (m && a.getAttribute('href') === m[1] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
 }
-// Menüdeki sayılar: sipariş, açık satın alma, tedarikçi
+// Menüdeki sayılar: sipariş, açık satın alma, tedarikçi. Deneme siparişinin sayfası açıkken de gerçek kayıtları sayar
 export function menuSay() {
   if (!yonetici() || !V.h) return;
   if (!V.kalemler) { kalemleriYukle().then(menuSay).catch(() => {}); return; } // tedarikçi adları listelerden de gelir
+  gercekte(menuYaz);
+}
+function menuYaz() {
   MENU.forEach(([bolum, l]) => l.forEach(([, , , , say, vurgu], i) => {
     const a = $(`[data-md="${bolum}${i}"]`);
     if (!say || !a) return;
@@ -200,13 +204,14 @@ document.addEventListener('keydown', (e) => {
 function hizliEkle() {
   const l = [['para', 'finans', 'Para girişi', 'Müşteriden ya da başka yerden gelen'], ['odeme', 'finans', 'Ödeme', 'Kasadan ya da karttan çıkan'], ['personel', 'personel', 'Personele para', 'Bir ya da birkaç kişiye verilen'], ['#/satinalma', 'satinalma', 'Satın alma talebi', 'Tekneye ya da genele alınacaklar'],
     ...(V.alim.some((a) => !a.taslak && a.gelen < a.kalemler.length) ? [['#/satinalma/talepler', 'envanter', 'Mal geldi', 'Bekleyen taleplerden birini seç']] : []),
-    ['#/ozet', 'ozet', 'Müşteri özeti', 'Müşteriye gidecek tek sayfalık bilgilendirme'], ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma'], ['hatirlatma', 'zil', 'Hatırlatma', 'Günü olan ödeme, alacak ya da senet'], ['bildirim', 'gonder', 'Telefona bildirim', 'Seçtiğin gün ve saatte telefonuna gelecek yazı']];
+    ['#/ozet', 'ozet', 'Müşteri özeti', 'Müşteriye gidecek bilgilendirme mektubu'], ['siparis', 'tekne', 'Yeni sipariş', 'Müşterinin tekne siparişi'], ['musteri', 'musteri', 'Yeni müşteri', 'Görüşmeye başlanan kişi ya da firma'], ['hatirlatma', 'zil', 'Hatırlatma', 'Günü olan ödeme, alacak ya da senet'], ['bildirim', 'gonder', 'Telefona bildirim', 'Seçtiğin gün ve saatte telefonuna gelecek yazı']];
   modal(`<h2>Hızlı ekle</h2><div class="liste" style="margin-top:10px">${l.map(([k, ik, ad, not]) => `<button type="button" class="kalem" data-h="${k}"><span style="color:var(--ana)">${ikon(ik, 22)}</span><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span></button>`).join('')}</div>
     <div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => $$('[data-h]', m).forEach((b) => (b.onclick = async () => {
     const k = b.dataset.h;
     kapat();
     if (k[0] === '#') { location.hash = k; return; }
-    if (!V.h) await (await import('./veri.js')).yukle();
+    if (denemeAdresi()) await new Promise((ok) => { addEventListener('hashchange', () => setTimeout(ok, 60), { once: true }); location.hash = '#/'; }); // buradan girilen kayıt gerçektir, denemeye yazılmasın
+    if (!V.h) await yukle();
     ({ para: () => paraGirisi(rota), odeme: () => odeme(rota), personel: () => paraDagit(rota), hatirlatma: () => hatirlatmaFormu(rota), bildirim: () => bildirimFormu({}, () => (location.hash === '#/app/bildirim' ? rota() : (location.hash = '#/app/bildirim'))), siparis: () => yeniTekne(), musteri: () => musteriFormu({}, (key) => (location.hash = `#/musteri/${key}`)) })[k]();
   })));
 }
@@ -226,6 +231,7 @@ const ROTALAR = [
   [/^#\/nakit(?:\/(ozet|hafta|hareket|duzenli|plan|kur))?(?:\/(\d+))?$/, gorFinans, Y],
   [/^#\/hatirlatma(?:\/(odeme|alacak|senet|ozet))?$/, gorHatirlatma, Y],
   [/^#\/ozet(?:\/(\d+))?$/, gorOzet, Y],
+  [/^#\/secim\/(\d+)(?:\/(opsiyon))?$/, gorSecim, Y],
   [/^#\/personel(?:\/([^/]+))?$/, gorPersonel, Y],
   [/^#\/uretim$/, gorUretim, Y],
   [/^#\/satinalma(?:\?(.*))?$/, (q) => (yonetici() ? gorSatinalma('yeni', q) : gorTalepSatinalma()), { yetki: yetkili }],
@@ -270,6 +276,7 @@ async function rota() {
     icerik.className = ops.dar ? 'dar' : '';
     menuKapat(); menuIsaretle();
     window.scrollTo(0, 0);
+    if (V.h && (denemeAdresi()?.id || 0) !== (V.deneme?.id || 0)) ayir(); // deneme siparişine girerken ve ondan çıkarken kayıtlar değişir
     const bekle = setTimeout(() => { if (no === gezinti.no) icerik.innerHTML = '<div class="bos">Yükleniyor…</div>'; }, 300);
     try { await fn(...m.slice(1)); clearTimeout(bekle); menuSay(); if (yonetici() && V.h && no === gezinti.no && /^#?\/?$/.test(h)) gunlukHatirlatma(rota); } catch (e) {
       clearTimeout(bekle);
@@ -356,7 +363,16 @@ window.addEventListener('resize', tasmaBak);
 // ------------------------------------------------------------------
 // iPhone, küçük yazılı kutuya dokununca sayfayı büyütmesin
 if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) $('meta[name=viewport]').content += ', maximum-scale=1';
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker;
+  sw.register('sw.js').catch(console.error);
+  // Yeni sürüm yayınlanınca açık kalan program kendini yeniler; pencere açıkken ya da yazı yazılırken bekler
+  let yeni = false;
+  const yenilen = () => { if (yeni && document.visibilityState === 'visible' && !$('.modal-arka') && !document.activeElement?.matches('input, textarea, select')) location.reload(); };
+  if (sw.controller) sw.addEventListener('controllerchange', () => { yeni = true; yenilen(); });
+  window.addEventListener('hashchange', yenilen);
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState !== 'visible') return; yenilen(); (await sw.getRegistration())?.update().catch(() => {}); });
+}
 sb.auth.onAuthStateChange((olay) => { if (olay === 'SIGNED_OUT' && D.ben) cikis(); });
 (async () => {
   await profilYukle();

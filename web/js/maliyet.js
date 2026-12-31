@@ -54,7 +54,7 @@ function kalipHtml(l) {
 }
 
 // ------------------------------------------------------------------ tekne bazlı maliyet
-const KOLON = [['motor', 'Motor ve elektrik'], ['kabuk', 'Kabuk'], ['donanim', 'Donanım'], ['iscilik', 'İşçilik'], ['uretim', 'Üretim'], ['ek', 'Ek masraf'], ['diger', 'Diğer']];
+const KOLON = [['motor', 'Motor ve elektrik'], ['kabuk', 'Kabuk'], ['donanim', 'Donanım'], ['iscilik', 'İşçilik'], ['uretim', 'Üretim'], ['opsiyon', 'Opsiyonlar'], ['ek', 'Ek masraf'], ['diger', 'Diğer']];
 export async function gorTekneMaliyet(id) {
   const gecerli = bekci();
   if (!id) baslik('Tekne bazlı maliyet', { geri: false, alt: null });

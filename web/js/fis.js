@@ -42,7 +42,7 @@ export async function gorFis(kod) {
     ${a.gelen || a.odemeler.length ? `<section class="bolum"><h2>Tedarikçi hesabı</h2><div class="liste">${a.hesap.filter((t) => Object.keys(t.mal).length || t.odemeler.length).map(hesapSatiri).join('')}</div></section>` : ''}
     <div class="iki bolum"><section><div class="bb-satir"><h2>Ödemeler</h2><button type="button" class="btn kucuk ${borc ? '' : 'ikincil'}" id="ode">${ikon('arti', 15)}Ödeme gir</button></div><div class="liste">${a.odemeler.map((h) => hareketSatir(h, { teknesiz: true })).join('') || '<div class="kalem soluk" style="cursor:default">Bu fişe ödeme girilmedi.</div>'}</div></section>
       <section><div class="bb-satir"><h2>Ek masraf</h2><button type="button" class="btn ikincil kucuk" id="ek">${ikon('arti', 15)}Ek masraf</button></div><div class="liste">${a.ekler.map((x) => `<div class="kalem" ${x.h ? `data-har="${x.h.id}"` : `data-plan="${x.p.id}"`} role="button" tabindex="0"><span class="esnek"><span class="ad">${esc(x.ad)}</span><span class="soluk" style="display:block">${x.h ? `${tTarih(x.h.tarih)}, ödendi${x.h.kanal ? `, ${esc(x.h.kanal)}` : ''}` : `<span class="gec">Ödenecek</span>${x.p.vade ? ', ' + gunAy(x.p.vade) : ''}`}</span></span><span class="sag n"><b>${dv(x.tutar, x.doviz)}</b>${x.doviz !== 'EUR' ? `<div class="soluk">${dv(x.eur)}</div>` : ''}</span></div>`).join('') || '<div class="kalem soluk" style="cursor:default">Benzin, nakliye, yol gibi masraf varsa buraya yaz. Satıcıya borç sayılmaz, teknenin maliyetine girer.</div>'}</div></section></div>
-    <div class="dugmeler"><button type="button" class="btn ikincil" id="kopya">${ikon('kopya', 16)}Başka tekne için de yaz</button><button type="button" class="btn tehlike" id="sil">Fişi sil</button></div>`;
+    <div class="dugmeler">${V.deneme ? '' : `<button type="button" class="btn ikincil" id="kopya">${ikon('kopya', 16)}Başka tekne için de yaz</button>`}<button type="button" class="btn tehlike" id="sil">Fişi sil</button></div>`;
   baglaSatirlar(icerik, yenile);
   $$('[data-bekleyen]').forEach((tr) => (tr.onclick = () => gelisPenceresi(a, Number(tr.dataset.bekleyen), yenile)));
   $$('[data-gelen]').forEach((tr) => (tr.onclick = () => gelenDuzelt(a, a.kalemler.find((m) => m.id === Number(tr.dataset.gelen)), yenile)));
@@ -56,12 +56,12 @@ export async function gorFis(kod) {
   }));
   $('#ode').onclick = () => odemePenceresi(a, {}, yenile);
   $('#ek').onclick = () => ekMasraf(a, yenile);
-  $('#kopya').onclick = () => tekneyeKopyala(a);
+  $('#kopya')?.addEventListener('click', () => tekneyeKopyala(a));
   $('#sil').onclick = async () => {
     if (a.odemeler.length || a.ekler.length) return bildir('Bu fişe ödeme ya da ek masraf girilmiş. Önce onları sil.', true);
     if (!confirm(`${kod} silinsin mi? Değişiklik geçmişinden geri alabilirsin.`)) return;
     hataVarsa((await sb.from('maliyet_kalemleri').delete().eq('kapsam', 'satinalma').eq('kod', kod)).error);
-    bildir('Fiş silindi'); location.hash = '#/satinalma/talepler';
+    bildir('Fiş silindi'); location.hash = V.deneme ? `#/tekne/${V.deneme.id}` : '#/satinalma/talepler';
   };
 }
 
