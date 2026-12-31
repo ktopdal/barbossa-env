@@ -1,6 +1,6 @@
 // Barbossa ERP - kayıt pencereleri: para girişi, ödeme, plan, tekne siparişi, maliyet
 import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, sayiOku, sayiYaz, sade } from './ortak.js';
-import { V, denemeMi, denemeSil, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, bozdurulan, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
+import { V, denemeMi, denemeSil, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, bozdurulan, YOL, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
 import { tedarikciSec } from './tedarikci.js';
 import { duzenliPenceresi } from './duzenli.js';
 import { belgeleriSil } from './belge.js';
@@ -84,7 +84,7 @@ export function hareketFormu(h, sonra) {
   const tutar = [{ k: 'tutar', l: giris ? 'Gelen tutar' : 'Ödenen tutar', t: 'sayi', zorunlu: true, yan: true },
     { k: 'doviz', l: 'Para birimi', t: 'secim', s: DOVIZLER.map((d) => [d, SIMGE[d]]) }];
   const gun = [{ k: 'tarih', l: 'Tarih', t: 'tarih', zorunlu: true, yan: true },
-    { k: 'kanal', l: giris ? 'Ödeme şekli' : 'Nereden ödendi', t: 'secim', s: secenek(['', 'Banka', 'Nakit', ...(giris ? ['Talimat ile'] : []), 'Kredi kartı', 'Çek', h.kanal || ''], 'Seçilmedi').map(([k, l]) => [k, giris && k === 'Nakit' ? 'Elden, nakit' : l]) }];
+    { k: 'kanal', l: giris ? 'Ödeme şekli' : 'Nereden ödendi', t: 'secim', s: giris ? [['', 'Seçilmedi'], ['Banka', 'Banka, şirket hesabı'], ['Şahsi hesap', 'Banka, şahsi hesap'], ...['Nakit', 'Talimat ile', 'Kredi kartı', 'Çek'].map((k) => [k, YOL[k]]), ...(h.kanal && !YOL[h.kanal] ? [[h.kanal, h.kanal]] : [])] : secenek(['', 'Banka', 'Nakit', 'Kredi kartı', 'Çek', h.kanal || ''], 'Seçilmedi') }];
   const tur = { k: 'kategori', l: 'Tür', t: 'secim', s: secenek([...(giris ? GIRIS_KAT : CIKIS_KAT), ...(h.kategori ? [h.kategori] : []), ...(giris ? CIKIS_KAT : GIRIS_KAT)]) };
   const belge = [{ k: 'belge_tur', l: 'Belge', t: 'secim', ek: true, yan: true, s: [['', 'Girilmedi'], ['Fatura', 'Fatura'], ['Resmî makbuz', 'Resmî makbuz (vergi, SGK)'], ['Diğer', 'Diğer']] },
     { k: 'belge_no', l: 'Belge no', ek: true }];
@@ -260,6 +260,9 @@ export function hareketSatir(h, { teknesiz = false, tl = false } = {}) {
     ${!tl && bozdurulan(h) ? `<div class="soluk">${dv(bozdurulan(h), 'TRY')}</div><div class="soluk">Bozdurulan kur ${kurYaz(bozdurulan(h) / h.tutar)}</div>` : ''}
     ${tl ? '' : tahsilat && h.doviz === 'TRY' && e ? `<div class="soluk">Alınan kur ${kurYaz(h.tutar / e)}</div>` : kurdan ? `<div class="soluk">Kur ${kurYaz(gunKur(h.tarih).EUR)}</div>` : ''}</div></div>`;
 }
+
+// Cari hareketlerinin başındaki döküm: hangi yoldan ne kadar geldi (veri.js, yolOzeti)
+export const yolSatiri = (yazi) => (yazi ? `<p class="soluk" style="margin:-3px 0 7px">${esc(yazi)}</p>` : '');
 
 // ------------------------------------------------------------------ tekne siparişi
 export function tekneFormu(s, sonra, silinince) {

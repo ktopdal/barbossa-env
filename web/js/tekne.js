@@ -1,7 +1,7 @@
 // Barbossa ERP - siparişler (müşterinin tekne siparişi), tekne sayfası ve üretim takibi
 import { sb, D, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, sayfalarYukle, trKucuk, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, denemeler, denemeKartlari, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, harEUR, bittiMi, yapiliyor, isoGun, bugun, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
-import { formModal, tekneFormu, paraGirisi, planFormu, maliyetFormu, hareketSatir, baglaSatirlar } from './formlar.js';
+import { V, yukle, denemeler, denemeKartlari, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, harEUR, yolOzeti, bittiMi, yapiliyor, isoGun, bugun, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
+import { formModal, tekneFormu, paraGirisi, planFormu, maliyetFormu, hareketSatir, yolSatiri, baglaSatirlar } from './formlar.js';
 import { alimSatir, alinacaklar, istenenler } from './satinalma.js';
 import { musteriler, siparisMusterisi, stokMu, denemeHtml } from './musteri.js';
 import { belgeKarti, belgeBagla } from './belge.js';
@@ -137,7 +137,7 @@ export async function gorTekne(id) {
         <div class="genisce">${maliyetHtml(m, s)}${malzemeHtml(s)}
           <section class="bolum"><div class="bb-satir"><h2>Satın alma</h2><a class="metin-btn ic" href="#/satinalma?tekne=${s.id}">Yeni talep</a></div>
             <div class="liste">${t.alimlar.length ? t.alimlar.map((a) => alimSatir(a, false)).join('') : '<div class="kalem soluk" style="cursor:default">Bu tekne için henüz satın alma talebi yok.</div>'}</div></section>
-          <section class="bolum"><h2>Cari hareketleri</h2><div class="liste">${t.gelenler.map((h) => hareketSatir(h, { teknesiz: true })).join('')}
+          <section class="bolum"><h2>Cari hareketleri</h2>${yolSatiri(yolOzeti(t.gelenler, s.onceden_alinan, s.para_birimi))}<div class="liste">${t.gelenler.map((h) => hareketSatir(h, { teknesiz: true })).join('')}
             ${Number(s.onceden_alinan) ? `<div class="kalem" style="cursor:default"><div class="esnek"><div class="ad">Önceden alınan</div><div class="soluk">${tTarih(V.h.kesim)} öncesi${s.acilis_notu ? ' · ' + esc(s.acilis_notu) : ''}</div></div><b class="arti n">+${dv(s.onceden_alinan, s.para_birimi)}</b></div>` : ''}
             ${!t.gelenler.length && !Number(s.onceden_alinan) ? `<div class="kalem soluk" style="cursor:default">${esc(s.acilis_notu || 'Henüz tahsilat yok.')}</div>` : ''}</div></section>
           ${m.baska.length ? `<section class="bolum"><h2>Bu tekne için ödenenler</h2><div class="liste">${m.baska.map((h) => hareketSatir(h, { teknesiz: true })).join('')}</div></section>` : ''}
