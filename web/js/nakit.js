@@ -1,6 +1,6 @@
 // Barbossa ERP - finans: özet, hareketler, düzenli ödemeler, plan, 13 hafta (yalnızca yönetici)
 import { $, $$, icerik, esc, ikon, baslik, bekci, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, ayar, AYLAR, OZET_SATIR, KART_ODEME, SIKLIK, tTarih, gunAy, tl, tlKisa, dv, eu, topla, harTL, harEUR, YOL, yolGrubu, belgeli, sipAd, katAdi, kartli, notMetni, eurDeger, kucukAbonelik, PLAN_DURUM } from './veri.js';
+import { V, yukle, ayar, AYLAR, OZET_SATIR, KART_ODEME, SIKLIK, tTarih, gunAy, tl, tlKisa, dv, eu, topla, harTL, harEUR, YOL, yolGrubu, virman, belgeli, sipAd, katAdi, kartli, notMetni, eurDeger, kucukAbonelik, PLAN_DURUM } from './veri.js';
 import { paraGirisi, odeme, planFormu, planSatir, hareketSatir, baglaSatirlar } from './formlar.js';
 import { duzenliHtml, duzenliBagla } from './duzenli.js';
 import { kurSatiri, kurHtml, kurBagla, kurListesi, KUR_BASLIK } from './kur.js';
@@ -18,7 +18,7 @@ export async function gorFinans(sekme = 'ozet', alt) {
   $('[data-giris]').onclick = () => paraGirisi(yenile);
   $('[data-odeme]').onclick = () => odeme(yenile);
   $('#f-excel').onclick = () => (sekme === 'plan' ? listeIndir('Nakit_plani', ['Yön', 'Adı', 'Tür', 'Tekne', 'Gün', 'Tutar', 'Kalan', 'Para', 'Euro', 'Durum', 'Not'], [...V.plan, ...V.h.ekCikis].map((p) => [p.yon === 'giris' ? 'Giriş' : 'Çıkış', p.kalem, katAdi(p.kategori), sipAd(p.siparis_id), p.vade, p.tutar, p._kalan, p.doviz, p._eur, PLAN_DURUM[p.durum], p.notlar]))
-    : sekme === 'hareket' ? listeIndir(`Para_hareketleri${H.suz ? `_${suzgecler()[H.suz][0]}` : ''}`, ['Tarih', 'Yön', 'Kime ya da kimden', 'Tür', 'Tekne', 'Tutar', 'Para', 'Euro', 'TL', 'Ödeme şekli', 'Belge', 'Not'], V.hareket.filter(suzgecler()[H.suz][1]).map((h) => [h.tarih, h.yon === 'giris' ? 'Giriş' : 'Çıkış', h.karsi_taraf, katAdi(h.kategori), sipAd(h.siparis_id), h.tutar, h.doviz, harEUR(h), h.tl_karsiligi, (h.yon === 'giris' && YOL[h.kanal]) || h.kanal, h.belge, notMetni(h.notlar)]))
+    : sekme === 'hareket' ? listeIndir(`Para_hareketleri${H.suz ? `_${suzgecler()[H.suz][0]}` : ''}`, ['Tarih', 'Yön', 'Kime ya da kimden', 'Tür', 'Tekne', 'Tutar', 'Para', 'Euro', 'TL', 'Ödeme şekli', 'Parayı gönderen', 'Virman yazısı', 'Belge', 'Not'], V.hareket.filter(suzgecler()[H.suz][1]).map((h) => [h.tarih, h.yon === 'giris' ? 'Giriş' : 'Çıkış', h.karsi_taraf, katAdi(h.kategori), sipAd(h.siparis_id), h.tutar, h.doviz, harEUR(h), h.tl_karsiligi, (h.yon === 'giris' && YOL[h.kanal]) || h.kanal, virman(h)?.ad, virman(h) && (virman(h).alindi ? 'Alındı' : 'Alınacak'), virman(h) ? '' : h.belge, notMetni(h.notlar)]))
       : sekme === 'duzenli' ? listeIndir('Duzenli_odemeler', ['Kime, ne için', 'Ne sıklıkta', 'Tutar', 'Para', 'Euro', 'Sıradaki gün', 'Tür', 'Nereden', 'Not'], V.duzenli.map((d) => [d.ad, SIKLIK[d.siklik], d.tutar, d.doviz, eurDeger(d.tutar, d.doviz), d.sonraki?.gun, katAdi(d.kategori), d.kanal, d.kayit.not]))
       : sekme === 'kur' ? listeIndir('Kurlar', KUR_BASLIK, kurListesi())
       : listeIndir('Nakit_ozeti', ['Dönem', 'Başında', 'Tekne tahsilatı', 'Diğer giriş', ...OZET_SATIR.map(([a]) => a), 'Net', 'Sonunda', 'Tahsilat gecikirse', 'Siparişe dönüşmemiş avans'], (sekme === 'hafta' ? V.h.hafta : V.h.ay).map((d) => [d.ad, d.acilis, d.giris['Sipariş tahsilatı'], d.giris['Diğer giriş'], ...OZET_SATIR.map(([a]) => d.cikis[a]), d.net, d.kapanis, d.kapanisG, d.aday || 0].map((x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)))));
@@ -73,13 +73,13 @@ function ozetHtml() {
 }
 // Gelen para geldiği yola göre: deftere işlerken bankadan geçen ve geçmeyen ayrı bilinsin. Toplam, gelen paranın tamamıdır
 function yolTablosu() {
-  const l = V.h.har.filter(yolGrubu), once = topla(V.siparisler, (s) => Number(s.onceden_alinan) || 0);
+  const l = V.h.har.filter(yolGrubu), vb = V.hareket.filter(yaziBekler).length, once = topla(V.siparisler, (s) => Number(s.onceden_alinan) || 0);
   const say = (x) => `<td class="n">${x.length ? dv(topla(x, harEUR)) : '–'}</td><td class="n">${x.length ? tl(topla(x, harTL)) : '–'}</td>`;
   const grup = (g, ad, yollar) => { const x = l.filter((h) => yolGrubu(h) === g); return `<tr class="bant"><th scope="row">${x.length ? `<button type="button" class="metin-btn ic" data-yol="${g}">${ad}</button>` : ad}</th>${say(x)}</tr>${yollar.filter((k) => !['Kredi kartı', 'Çek'].includes(k) || x.some((h) => h.kanal === k)).map((k) => `<tr><td style="padding-left:26px">${YOL[k]}</td>${say(x.filter((h) => h.kanal === k))}</tr>`).join('')}`; };
   return `<section class="bolum"><h2>Gelen para, geldiği yola göre</h2><div class="kutu"><table class="t"><thead><tr><th scope="col">Yol</th><th scope="col" class="n">Euro</th><th scope="col" class="n">TL</th></tr></thead>
     <tbody>${grup('banka', 'Bankadan gelen', ['Banka', 'Şahsi hesap', 'Kredi kartı'])}${grup('diger', 'Diğer yollardan gelen', ['Nakit', 'Talimat ile', 'Çek'])}${l.some((h) => yolGrubu(h) === 'yolsuz') ? grup('yolsuz', 'Yolu yazılmayan', []) : ''}</tbody>
     <tfoot><tr><th scope="row">Toplam</th>${say(l)}</tr></tfoot></table></div>
-    <p class="soluk">${tTarih(V.h.kesim)} gününden beri.${once ? ` Daha önce alınan ${dv(once)} burada yok, hangi yoldan geldiği yazılmadı.` : ''}</p></section>`;
+    <p class="soluk">${tTarih(V.h.kesim)} gününden beri.${once ? ` Daha önce alınan ${dv(once)} burada yok, hangi yoldan geldiği yazılmadı.` : ''}</p>${vb ? `<p style="margin:6px 0 0"><button type="button" class="metin-btn ic" data-yol="virman">${vb} ödemeyi müşteriden başkası gönderdi, virman yazısı alınacak</button></p>` : ''}</section>`;
 }
 function belgeKutusu() {
   const top = (l) => topla(l, harTL), cikis = V.h.har.filter((h) => h.yon === 'cikis' && ![KART_ODEME, 'Personel'].includes(h.kategori)), eksik = cikis.filter((h) => !h.belge);
@@ -98,12 +98,14 @@ function haftaHtml() {
 }
 
 // ------------------------------------------------------------------ hareketler
-const suzgecler = () => ({ '': ['Hepsi', () => true], giris: ['Gelen', (h) => h.yon === 'giris'], banka: ['Bankadan gelen', (h) => yolGrubu(h) === 'banka'], diger: ['Diğer yollardan gelen', (h) => yolGrubu(h) === 'diger'], ...(H.suz === 'yolsuz' || V.hareket.some((h) => yolGrubu(h) === 'yolsuz') ? { yolsuz: ['Yolu yazılmayan', (h) => yolGrubu(h) === 'yolsuz'] } : {}),
-  cikis: ['Ödenen', (h) => h.yon === 'cikis'], alim: ['Satın alma', (h) => /S\d{6}-\d+/.test(h.notlar || '')], ...(H.suz === 'kart' || V.hareket.some(kartli) ? { kart: ['Kredi kartı', (h) => kartli(h) || h.kategori === KART_ODEME] } : {}), belgesiz: ['Belgesi yok', (h) => h.yon === 'cikis' && !h.belge && ![KART_ODEME, 'Personel'].includes(h.kategori)] });
+const yaziBekler = (h) => virman(h)?.alindi === false;
+const suzgecler = () => ({ '': ['Hepsi', () => true], giris: ['Gelen', (h) => h.yon === 'giris'], banka: ['Bankadan gelen', (h) => yolGrubu(h) === 'banka'], diger: ['Diğer yollardan gelen', (h) => yolGrubu(h) === 'diger'], ...(V.hareket.some((h) => yolGrubu(h) === 'yolsuz') ? { yolsuz: ['Yolu yazılmayan', (h) => yolGrubu(h) === 'yolsuz'] } : {}), ...(V.hareket.some(yaziBekler) ? { virman: ['Virman yazısı alınacak', yaziBekler] } : {}),
+  cikis: ['Ödenen', (h) => h.yon === 'cikis'], alim: ['Satın alma', (h) => /S\d{6}-\d+/.test(h.notlar || '')], ...(V.hareket.some(kartli) ? { kart: ['Kredi kartı', (h) => kartli(h) || h.kategori === KART_ODEME] } : {}), belgesiz: ['Belgesi yok', (h) => h.yon === 'cikis' && !h.belge && ![KART_ODEME, 'Personel'].includes(h.kategori)] });
 function hareketHtml() {
   const har = V.h.nakit, g = har.filter((h) => h.yon === 'giris'), c = har.filter((h) => h.yon === 'cikis'); // kartla ödenen kasadan çıkmaz
   const eurG = topla(g, harEUR), eurC = topla(c, harEUR), yok = har.filter((h) => harEUR(h) == null).length, fark = V.h.kasaEUR - V.h.acilisEUR - eurG + eurC;
   const suz = suzgecler();
+  if (!suz[H.suz]) H.suz = ''; // son bekleyen yazı da alınınca o süzgeç kalkar
   const l = V.hareket.filter(suz[H.suz][1]), ay = new Map();
   for (const h of l) { const k = h.tarih.slice(0, 7); if (!ay.has(k)) ay.set(k, []); ay.get(k).push(h); }
   const kutu = (ad, e, t, s = '') => `<div class="sayi-kutu ${s}"><div class="e">${ad}</div><b>${dv(e)}</b><div class="a">${tl(t)}</div></div>`;

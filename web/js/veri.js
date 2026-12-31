@@ -103,6 +103,9 @@ export const alinanKur = (h) => (h.yon === 'giris' && h.siparis_id && h.doviz ==
 // Gelen paranın geldiği yol (ödeme şekli). Şirket hesabı, şahsi hesap ve kart bankadan geçer; gerisi diğer yollardan gelir
 export const YOL = { Banka: 'Şirket hesabı', 'Şahsi hesap': 'Şahsi hesap', 'Kredi kartı': 'Kredi kartı', Nakit: 'Elden, nakit', 'Talimat ile': 'Talimat ile', Çek: 'Çek' };
 export const yolGrubu = (h) => (h.yon !== 'giris' || h.kategori === 'İade' ? '' : !h.kanal ? 'yolsuz' : ['Banka', 'Şahsi hesap', 'Kredi kartı'].includes(h.kanal) ? 'banka' : 'diger');
+// Parayı müşteriden başkası gönderdiyse kaydın belge alanında durur: "Virman yazısı alınacak · Firma". Yazı, fatura kesilirken gönderenden alınır
+export const virman = (h) => { const [, durum, ad] = (h.yon === 'giris' && (h.belge || '').match(/^Virman yazısı (alınacak|alındı) · (.+)$/)) || []; return ad ? { ad, alindi: durum === 'alındı' } : null; };
+export const virmanYaz = (ad, alindi) => `Virman yazısı ${alindi ? 'alındı' : 'alınacak'} · ${ad}`;
 // Bir müşteriden gelenin dökümü: "Şirket hesabı 3.000 € · Talimat ile 10.000 € · Yolu yazılmayan 10.000 €". once: önceden alınan toplam, yolu bilinmez
 export const yolOzeti = (gelenler, once, d) => [...Object.entries(YOL), ['', 'Yolu yazılmayan']].map(([k, ad]) => [ad, (k ? 0 : Number(once) || 0) + topla(gelenler.filter((h) => yolGrubu(h) && (k ? h.kanal === k : !YOL[h.kanal])), harEUR)]).filter(([, n]) => n > 0.004).map(([ad, n]) => `${ad} ${dv(n, d)}`).join(' · ');
 // Kartla ödenen kasadan çıkmaz, kart borcuna yazılır; ekstre ödenince kasadan çıkar
