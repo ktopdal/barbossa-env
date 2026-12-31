@@ -1,6 +1,6 @@
 // Barbossa ERP - kayıt pencereleri: para girişi, ödeme, plan, tekne siparişi, maliyet
 import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, sayiOku, sayiYaz, sade } from './ortak.js';
-import { V, denemeMi, denemeSil, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
+import { V, denemeMi, denemeSil, PIYASA, KART_ODEME, kayitYaz, katAdi, kalemKisa, bugun, gunEUR, gunEURKayit, gunKur, harEUR, bozdurulan, kurYaz, dv, tTarih, gunAy, tedAnahtar, tedAd, ekOdemesi, notMetni, notIsareti, GIRIS_KAT, CIKIS_KAT, PLAN_DURUM, DOVIZLER, SIMGE } from './veri.js';
 import { tedarikciSec } from './tedarikci.js';
 import { duzenliPenceresi } from './duzenli.js';
 import { belgeleriSil } from './belge.js';
@@ -84,7 +84,7 @@ export function hareketFormu(h, sonra) {
   const tutar = [{ k: 'tutar', l: giris ? 'Gelen tutar' : 'Ödenen tutar', t: 'sayi', zorunlu: true, yan: true },
     { k: 'doviz', l: 'Para birimi', t: 'secim', s: DOVIZLER.map((d) => [d, SIMGE[d]]) }];
   const gun = [{ k: 'tarih', l: 'Tarih', t: 'tarih', zorunlu: true, yan: true },
-    { k: 'kanal', l: giris ? 'Nereye geldi' : 'Nereden ödendi', t: 'secim', s: secenek(['', 'Banka', 'Nakit', 'Kredi kartı', 'Çek', h.kanal || ''], 'Seçilmedi') }];
+    { k: 'kanal', l: giris ? 'Ödeme şekli' : 'Nereden ödendi', t: 'secim', s: secenek(['', 'Banka', 'Nakit', ...(giris ? ['Talimat ile'] : []), 'Kredi kartı', 'Çek', h.kanal || ''], 'Seçilmedi').map(([k, l]) => [k, giris && k === 'Nakit' ? 'Elden, nakit' : l]) }];
   const tur = { k: 'kategori', l: 'Tür', t: 'secim', s: secenek([...(giris ? GIRIS_KAT : CIKIS_KAT), ...(h.kategori ? [h.kategori] : []), ...(giris ? CIKIS_KAT : GIRIS_KAT)]) };
   const belge = [{ k: 'belge_tur', l: 'Belge', t: 'secim', ek: true, yan: true, s: [['', 'Girilmedi'], ['Fatura', 'Fatura'], ['Resmî makbuz', 'Resmî makbuz (vergi, SGK)'], ['Diğer', 'Diğer']] },
     { k: 'belge_no', l: 'Belge no', ek: true }];
@@ -94,9 +94,9 @@ export function hareketFormu(h, sonra) {
     { k: 'siparis_id', l: 'Hangi tekne için', t: 'secim', s: tekneSecenek('Tekne değil, başka bir giriş'), sayi: true },
     ...tutar,
     { k: 'sozlesme_dovizinde', l: 'Kaç euro sayıldı', t: 'sayi', ipucu: 'Müşterinin borcundan yalnız bu düşer.' },
+    { k: 'tl_karsiligi', l: 'Bozdurduysan eline geçen TL', t: 'sayi', ipucu: 'Kasaya bu TL girer. Bozdurmadıysan boş bırak.' },
     ...gun,
-    { k: 'karsi_taraf', l: 'Kimden, ne için', ek: true }, { ...tur, ek: true }, ...belge,
-    { k: 'tl_karsiligi', l: 'Bozdurulan TL (yalnız € ve $ girişinde)', t: 'sayi', ek: true }, ...son,
+    { k: 'karsi_taraf', l: 'Kimden, ne için', ek: true }, { ...tur, ek: true }, ...belge, ...son,
   ] : [
     { k: 'karsi_taraf', l: 'Kime, ne için', zorunlu: true, oneri: [...new Set([...V.personel.map((p) => p.ad), ...V.duzenli.filter((d) => d.sonraki).map((d) => d.ad), ...V.plan.filter((p) => p.yon === 'cikis' && p._kalan > 0 && !ekOdemesi(p)).map((p) => kalemKisa(p.kalem)), ...V.hareket.filter((x) => x.yon === 'cikis').slice(0, 60).map((x) => x.karsi_taraf).filter(Boolean)])] },
     ...tutar,
@@ -152,6 +152,11 @@ export function hareketFormu(h, sonra) {
       }
       const el = $('[data-alan="sozlesme_dovizinde"]', m);
       el.hidden = y.doviz === 'EUR' || (giris && !tahsilat);
+      if (giris) {
+        $('[data-alan="tl_karsiligi"]', m).hidden = y.doviz === 'TRY';
+        const b = y.tutar && bozdurulan({ ...y, yon: 'giris' }), e = y.doviz === 'EUR' ? y.tutar : y.sozlesme_dovizinde;
+        if (b) { kutu.textContent = `${tahsilat && e ? `Borçtan ${dv(e)} düşer. ` : ''}Bozdurulan kur ${kurYaz(b / y.tutar)}`; return; }
+      }
       if (tahsilat && y.tutar && y.sozlesme_dovizinde && y.doviz === 'TRY') { kutu.textContent = `Borçtan ${dv(y.sozlesme_dovizinde)} düşer. Alınan kur ${kurYaz(y.tutar / y.sozlesme_dovizinde)}`; return; }
       if (!tahsilat && y.tutar && y.doviz !== 'EUR' && y.tarih) {
         const g = gunKur(y.tarih), e = gunEUR(y.tutar, y.doviz, y.tarih);
@@ -252,6 +257,7 @@ export function hareketSatir(h, { teknesiz = false, tl = false } = {}) {
     <div class="soluk">${[tTarih(h.tarih), tl || (teknesiz && tahsilat) ? '' : katAdi(h.kategori), tekne, h.kanal, teknesiz && tahsilat ? '' : notYaz(h.notlar)].filter(Boolean).map(esc).join(' · ')}</div></div>
     <div class="sag fiyat"><b class="${giris ? 'arti' : ''}">${tl ? dv(h.tutar, h.doviz) : `${giris ? '+' : '−'}${e != null ? dv(e) : dv(h.tutar, h.doviz)}`}</b>
     ${tl ? (h.doviz !== 'EUR' && e != null ? `<div class="soluk">${dv(e)}</div>` : '') : h.doviz !== 'EUR' ? `<div class="soluk">${dv(h.tutar, h.doviz)}</div>` : ''}
+    ${!tl && bozdurulan(h) ? `<div class="soluk">${dv(bozdurulan(h), 'TRY')}</div><div class="soluk">Bozdurulan kur ${kurYaz(bozdurulan(h) / h.tutar)}</div>` : ''}
     ${tl ? '' : tahsilat && h.doviz === 'TRY' && e ? `<div class="soluk">Alınan kur ${kurYaz(h.tutar / e)}</div>` : kurdan ? `<div class="soluk">Kur ${kurYaz(gunKur(h.tarih).EUR)}</div>` : ''}</div></div>`;
 }
 

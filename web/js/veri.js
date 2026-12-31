@@ -92,6 +92,8 @@ export function eurDeger(tutar, doviz, ozel) {
 export const tlDeger = (tutar, doviz, ozel) => { const k = kur(doviz, ozel); return tutar == null || k == null ? null : Number(tutar) * k; };
 // Kayda yazılacak euro karşılığı: o günün kuru henüz yayımlanmadıysa boş bırakılır, kur gelince kendiliğinden doğru hesaplanır
 export const gunEURKayit = (tutar, doviz, iso) => (doviz !== 'EUR' && V.kurlar?.[iso] ? gunEUR(tutar, doviz, iso) : null);
+// Gelen € ya da $ bozdurulduysa eline geçen TL: borçtan döviz düşer, kasaya bu TL girer
+export const bozdurulan = (h) => (h.yon === 'giris' && h.doviz !== 'TRY' && h.tl_karsiligi != null ? Number(h.tl_karsiligi) : null);
 export const harTL = (h) => (h.tl_karsiligi != null ? Number(h.tl_karsiligi) : tlDeger(h.tutar, h.doviz));
 // Kayıtlı euro karşılığı esastır; yoksa ödeme gününün kuru. Tekne tahsilatında karşılık elle girilir, kurdan türetilmez.
 export const harEUR = (h) => (h.sozlesme_dovizinde != null ? Number(h.sozlesme_dovizinde) : h.doviz === 'EUR' ? Number(h.tutar)
@@ -476,7 +478,7 @@ export function hesapla() {
   // Kasa
   const acilis = { TRY: ayarSayi('acilis_try') || 0, EUR: ayarSayi('acilis_eur') || 0, USD: ayarSayi('acilis_usd') || 0 };
   const kasa = { ...acilis }, nakit = har.filter((h) => !kartli(h));
-  for (const h of nakit) kasa[h.doviz] = (kasa[h.doviz] || 0) + (h.yon === 'giris' ? 1 : -1) * Number(h.tutar);
+  for (const h of nakit) { const b = bozdurulan(h), d = b == null ? h.doviz : 'TRY'; kasa[d] = (kasa[d] || 0) + (h.yon === 'giris' ? 1 : -1) * (b ?? Number(h.tutar)); }
   const acilisTL = acilis.TRY + (acilis.EUR ? tlDeger(acilis.EUR, 'EUR') ?? 0 : 0) + (acilis.USD ? tlDeger(acilis.USD, 'USD') ?? 0 : 0);
   const acilisEUR = topla(DOVIZLER, (d) => (acilis[d] ? eurDeger(acilis[d], d) : 0));
   const kasaEUR = topla(DOVIZLER, (d) => (kasa[d] ? eurDeger(kasa[d], d) : 0));

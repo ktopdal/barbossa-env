@@ -1,6 +1,6 @@
 // Barbossa ERP - finans: özet, hareketler, düzenli ödemeler, plan, 13 hafta (yalnızca yönetici)
 import { $, $$, icerik, esc, ikon, baslik, bekci, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, ayar, AYLAR, OZET_SATIR, KART_ODEME, SIKLIK, tTarih, gunAy, tl, tlKisa, dv, eu, topla, harTL, harEUR, resmiGiris, belgeli, sipAd, katAdi, kartli, notMetni, eurDeger, kucukAbonelik, PLAN_DURUM } from './veri.js';
+import { V, yukle, ayar, AYLAR, OZET_SATIR, KART_ODEME, SIKLIK, tTarih, gunAy, tl, tlKisa, dv, eu, topla, harTL, harEUR, resmiGiris, belgeli, sipAd, katAdi, kartli, bozdurulan, notMetni, eurDeger, kucukAbonelik, PLAN_DURUM } from './veri.js';
 import { paraGirisi, odeme, planFormu, planSatir, hareketSatir, baglaSatirlar } from './formlar.js';
 import { duzenliHtml, duzenliBagla } from './duzenli.js';
 import { kurSatiri, kurHtml, kurBagla, kurListesi, KUR_BASLIK } from './kur.js';
@@ -18,7 +18,7 @@ export async function gorFinans(sekme = 'ozet', alt) {
   $('[data-giris]').onclick = () => paraGirisi(yenile);
   $('[data-odeme]').onclick = () => odeme(yenile);
   $('#f-excel').onclick = () => (sekme === 'plan' ? listeIndir('Nakit_plani', ['Yön', 'Adı', 'Tür', 'Tekne', 'Gün', 'Tutar', 'Kalan', 'Para', 'Euro', 'Durum', 'Not'], [...V.plan, ...V.h.ekCikis].map((p) => [p.yon === 'giris' ? 'Giriş' : 'Çıkış', p.kalem, katAdi(p.kategori), sipAd(p.siparis_id), p.vade, p.tutar, p._kalan, p.doviz, p._eur, PLAN_DURUM[p.durum], p.notlar]))
-    : sekme === 'hareket' ? listeIndir('Para_hareketleri', ['Tarih', 'Yön', 'Kime ya da kimden', 'Tür', 'Tekne', 'Tutar', 'Para', 'Euro', 'Nereden', 'Belge', 'Not'], V.hareket.map((h) => [h.tarih, h.yon === 'giris' ? 'Giriş' : 'Çıkış', h.karsi_taraf, katAdi(h.kategori), sipAd(h.siparis_id), h.tutar, h.doviz, harEUR(h), h.kanal, h.belge, notMetni(h.notlar)]))
+    : sekme === 'hareket' ? listeIndir('Para_hareketleri', ['Tarih', 'Yön', 'Kime ya da kimden', 'Tür', 'Tekne', 'Tutar', 'Para', 'Euro', 'Bozdurulan TL', 'Ödeme şekli', 'Belge', 'Not'], V.hareket.map((h) => [h.tarih, h.yon === 'giris' ? 'Giriş' : 'Çıkış', h.karsi_taraf, katAdi(h.kategori), sipAd(h.siparis_id), h.tutar, h.doviz, harEUR(h), bozdurulan(h), h.kanal, h.belge, notMetni(h.notlar)]))
       : sekme === 'duzenli' ? listeIndir('Duzenli_odemeler', ['Kime, ne için', 'Ne sıklıkta', 'Tutar', 'Para', 'Euro', 'Sıradaki gün', 'Tür', 'Nereden', 'Not'], V.duzenli.map((d) => [d.ad, SIKLIK[d.siklik], d.tutar, d.doviz, eurDeger(d.tutar, d.doviz), d.sonraki?.gun, katAdi(d.kategori), d.kanal, d.kayit.not]))
       : sekme === 'kur' ? listeIndir('Kurlar', KUR_BASLIK, kurListesi())
       : listeIndir('Nakit_ozeti', ['Dönem', 'Başında', 'Tekne tahsilatı', 'Diğer giriş', ...OZET_SATIR.map(([a]) => a), 'Net', 'Sonunda', 'Tahsilat gecikirse', 'Siparişe dönüşmemiş avans'], (sekme === 'hafta' ? V.h.hafta : V.h.ay).map((d) => [d.ad, d.acilis, d.giris['Sipariş tahsilatı'], d.giris['Diğer giriş'], ...OZET_SATIR.map(([a]) => d.cikis[a]), d.net, d.kapanis, d.kapanisG, d.aday || 0].map((x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)))));
@@ -95,7 +95,7 @@ function hareketHtml() {
   for (const h of l) { const k = h.tarih.slice(0, 7); if (!ay.has(k)) ay.set(k, []); ay.get(k).push(h); }
   const kutu = (ad, e, t, s = '') => `<div class="sayi-kutu ${s}"><div class="e">${ad}</div><b>${dv(e)}</b><div class="a">${tl(t)}</div></div>`;
   return `<div class="sayilar">${kutu('Elimizde kalan', V.h.kasaEUR, V.h.kasaTL, 'vurgu')}${kutu('Gelen', eurG, topla(g, harTL))}${kutu('Ödenen', eurC, topla(c, harTL))}${kartKutu()}</div>
-    <div class="soluk" style="margin-bottom:8px">${tTarih(V.h.kesim)} gününden beri.${yok ? ` <span class="gec">${yok} hareketin euro karşılığı yok; toplama katılmadı.</span>` : ''}${Math.abs(fark) >= 0.5 ? ` Aradaki ${dv(Math.abs(fark))} fark, tahsilatta anlaşılan euro ile o günün kuru arasından gelir.` : ''}</div>
+    <div class="soluk" style="margin-bottom:8px">${tTarih(V.h.kesim)} gününden beri.${yok ? ` <span class="gec">${yok} hareketin euro karşılığı yok; toplama katılmadı.</span>` : ''}${Math.abs(fark) >= 0.5 ? ` Aradaki ${dv(Math.abs(fark))} fark, tahsilatta anlaşılan ya da bozdurulan kur ile Merkez Bankası kuru arasından gelir.` : ''}</div>
     <div class="suzgec" role="group" aria-label="Süzgeç">${Object.entries(suz).map(([k, [ad, f]]) => `<button type="button" data-hs="${k}" aria-pressed="${H.suz === k}">${ad} ${V.hareket.filter(f).length}</button>`).join('')}</div>
     ${[...ay].map(([k, hs]) => `<details class="grup" open><summary>${AYLAR[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}<span class="n soluk">${[['+', 'giris'], ['−', 'cikis']].map(([i, y]) => { const t = topla(hs.filter((h) => h.yon === y && (!kartli(h) || H.suz === 'kart')), harEUR); return t ? i + eu(t) : ''; }).filter(Boolean).join('  ')}</span></summary><div class="liste">${hs.map((h) => hareketSatir(h)).join('')}</div></details>`).join('') || '<div class="kutu dolgu soluk">Hareket yok.</div>'}`;
 }
