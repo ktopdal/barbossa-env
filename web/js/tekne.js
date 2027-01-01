@@ -1,9 +1,9 @@
 // Barbossa ERP - siparişler (müşterinin tekne siparişi), tekne sayfası ve üretim takibi
 import { sb, D, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, sayfalarYukle, trKucuk, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, denemeler, denemeKartlari, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, harEUR, yolOzeti, bittiMi, yapiliyor, isoGun, bugun, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
+import { V, yukle, denemeler, denemeKartlari, hesapla, kalemleriYukle, tekneOzeti, maliyetOzeti, govde, motorKisa, musteri, ayar, gunAy, tTarih, dv, eu, topla, yolOzeti, iadeKalan, tamIade, harEUR, bittiMi, yapiliyor, isoGun, bugun, kodlar, kayitYaz, notlariKopyala, EK_IS } from './veri.js';
 import { formModal, tekneFormu, paraGirisi, planFormu, maliyetFormu, hareketSatir, yolSatiri, baglaSatirlar } from './formlar.js';
 import { alimSatir, alinacaklar, istenenler } from './satinalma.js';
-import { musteriler, siparisMusterisi, stokMu, denemeHtml } from './musteri.js';
+import { musteriler, siparisMusterisi, stokMu, denemeHtml, dokumVer } from './musteri.js';
 import { belgeKarti, belgeBagla } from './belge.js';
 import { kisiselKarti, opsiyonKarti, miniTekne } from './secim.js';
 import { listeIndir } from './yedek.js';
@@ -137,7 +137,7 @@ export async function gorTekne(id) {
         <div class="genisce">${maliyetHtml(m, s)}${malzemeHtml(s)}
           <section class="bolum"><div class="bb-satir"><h2>Satın alma</h2><a class="metin-btn ic" href="#/satinalma?tekne=${s.id}">Yeni talep</a></div>
             <div class="liste">${t.alimlar.length ? t.alimlar.map((a) => alimSatir(a, false)).join('') : '<div class="kalem soluk" style="cursor:default">Bu tekne için henüz satın alma talebi yok.</div>'}</div></section>
-          <section class="bolum"><h2>Cari hareketleri</h2>${yolSatiri(yolOzeti(t.gelenler, s.onceden_alinan, s.para_birimi))}<div class="liste">${t.gelenler.map((h) => hareketSatir(h, { teknesiz: true })).join('')}
+          <section class="bolum"><div class="bb-satir"><h2>Cari hareketleri</h2>${kim && !stokMu(s) ? '<button type="button" class="metin-btn ic" data-dokum>Yalnız hesap dökümü, PDF</button>' : ''}</div>${yolSatiri(yolOzeti(t.gelenler, s.onceden_alinan, s.para_birimi))}<div class="liste">${t.gelenler.map((h) => hareketSatir(h, { teknesiz: true })).join('')}
             ${Number(s.onceden_alinan) ? `<div class="kalem" style="cursor:default"><div class="esnek"><div class="ad">Önceden alınan</div><div class="soluk">${tTarih(V.h.kesim)} öncesi${s.acilis_notu ? ' · ' + esc(s.acilis_notu) : ''}</div></div><b class="arti n">+${dv(s.onceden_alinan, s.para_birimi)}</b></div>` : ''}
             ${!t.gelenler.length && !Number(s.onceden_alinan) ? `<div class="kalem soluk" style="cursor:default">${esc(s.acilis_notu || 'Henüz tahsilat yok.')}</div>` : ''}</div></section>
           ${m.baska.length ? `<section class="bolum"><h2>Bu tekne için ödenenler</h2><div class="liste">${m.baska.map((h) => hareketSatir(h, { teknesiz: true })).join('')}</div></section>` : ''}
@@ -145,6 +145,7 @@ export async function gorTekne(id) {
       </div>`;
     baglaSatirlar(icerik, yenile); belgeBagla(s, yenile); miniTekne(s);
     $('[data-not]').onclick = () => formModal(`${s.ad}, not`, [{ k: 'notlar', l: 'Not', t: 'uzun' }], { notlar: s.notlar || '' }, async (y) => { hataVarsa((await sb.from('siparisler').update({ notlar: y.notlar }).eq('id', s.id)).error); bildir('Not kaydedildi'); yenile(); });
+    $('[data-dokum]')?.addEventListener('click', () => dokumVer({ ...kim, ozet: [t] }));
     $('[data-taksit]').onclick = () => planFormu({ yon: 'giris', kategori: 'Sipariş tahsilatı', siparis_id: s.id, doviz: s.para_birimi, durum: 'bekliyor', kalem: 'Taksit' }, yenile);
     $('[data-iscilik]')?.addEventListener('click', () => maliyetFormu({ ...(m.satirlar.find((x) => 'iscilik' in x).iscilik || { kapsam: 'tekne', siparis_id: s.id, bolum: 'İşçilik', doviz: 'EUR' }) }, yenile));
     uretimBagla(ciz);
@@ -154,7 +155,7 @@ export async function gorTekne(id) {
 
 function taksitHtml(t) {
   const kutu = (sinif, hedef, gun, tutar, durum) => `<button type="button" class="taksit ${sinif}" ${hedef}><span>${gun}</span><b>${tutar}</b><span>${durum}</span></button>`;
-  const gelen = [...t.gelenler].reverse().map((h) => kutu('tamam', `data-har="${h.id}"`, gunAy(h.tarih), dv(harEUR(h) ?? h.tutar, harEUR(h) != null ? 'EUR' : h.doviz), 'Ödendi'));
+  const gelen = [...t.gelenler].reverse().filter((h) => h.yon === 'giris' && !tamIade(h)).map((h) => kutu('tamam', `data-har="${h.id}"`, gunAy(h.tarih), harEUR(h) != null ? dv(iadeKalan(h)) : dv(h.tutar, h.doviz), 'Ödendi'));
   const acik = t.acikTaksit.map((p, i) => {
     const gec = p.vade && p.vade < V.h.today, eksik = Math.abs(p._kalan - Number(p.tutar)) > 0.005;
     return kutu(gec ? 'gecikti' : '', `data-plan="${p.id}"`, p.vade ? gunAy(p.vade) : 'Günü yok', dv(p._kalan, p.doviz),

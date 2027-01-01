@@ -1,6 +1,6 @@
 // Barbossa ERP - müşteri bilgilendirmeleri: hangi müşteriye özet en son ne zaman gitti, sıradaki ne zaman; özet belgesinin verisi
 // Kayıt: nakit_ayarlar 'bilgi:<sipariş>:<gün>' { gun, no, yol: 'pdf' | 'elle', v: belgede yazan her şey, foto: [depodaki yol], odeme: [hareket no] }
-import { V, ayar, ayarSayi, kayitlar, tekneOzeti, musteri, bugun, gunEkle, gunAy, tTarih, dv, kurYaz, harEUR, kalemKisa, bittiMi, yapiliyor, isoGun, topla } from './veri.js';
+import { V, ayar, ayarSayi, kayitlar, tekneOzeti, musteri, bugun, gunEkle, gunAy, tTarih, dv, kurYaz, harEUR, cariE, tahsilatIadesi, tamIade, kalemKisa, bittiMi, yapiliyor, isoGun, topla } from './veri.js';
 import { musteriler, siparisMusterisi, stokMu } from './musteri.js';
 import { veBagla } from './ortak.js';
 import { kisiselKaydi, secimler, girildi, govdeRengi, ustRengi } from './kisisel.js';
@@ -29,13 +29,13 @@ export function ozetVerisi(s, { not = '', gun = bugun() } = {}) {
   const t = tekneOzeti(s), kart = siparisMusterisi(s.id)?.kayit || {}, d = s.para_birimi, kesim = tTarih(V.h.kesim);
   const l = bilgiler(s.id), once = l.filter((x) => x.gun < gun).pop() || null, bugunku = l.find((x) => x.gun === gun);
   // Hesap dökümü: sözleşme, önce alınanlar, sonra tek tek gelenler; uzarsa eskileri tek satırda
-  const gelen = t.gelenler.filter((h) => h.kategori !== 'İade').map((h) => ({ h, e: harEUR(h) ?? 0 })).reverse(), eski = gelen.length > 8 ? gelen.splice(0, gelen.length - 7) : [];
+  const gelen = t.gelenler.filter((h) => h.kategori !== 'İade').map((h) => ({ h, e: cariE(h) })).reverse(), eski = gelen.length > 8 ? gelen.splice(0, gelen.length - 7) : [];
   let kalan = t.bedel ?? (t.kalan ?? 0) + topla([...eski, ...gelen], (x) => x.e);
   const dokum = [t.bedel != null ? { gun: '', ad: 'Sözleşme bedeli', odenen: null, kalan } : { gun: kesim, ad: 'Devreden bakiye', odenen: null, kalan }], alinan = Number(s.onceden_alinan) || 0;
   const dus = (g, ad, e, iso) => { kalan = Math.round((kalan - e) * 100) / 100; dokum.push({ gun: g, ad, odenen: e, kalan, ...(iso ? { iso } : {}) }); };
   if (alinan && t.bedel != null) dus(`${kesim} öncesi`, 'Alınan ödemeler', alinan);
   if (eski.length) dus(`${tTarih(eski[eski.length - 1].h.tarih)} ve önce`, `${eski.length} ödeme`, topla(eski, (x) => x.e));
-  for (const { h, e } of gelen) dus(tTarih(h.tarih), h.doviz === d ? 'Ödeme' : `${dv(h.tutar, h.doviz)}${h.doviz === 'TRY' && e ? ` (kur ${kurYaz(h.tutar / e)})` : ''}`, e, h.tarih);
+  for (const { h, e } of gelen) dus(tTarih(h.tarih), tahsilatIadesi(h) ? 'İade' : h.doviz === d ? 'Ödeme' : `${dv(h.tutar, h.doviz)}${h.doviz === 'TRY' && e ? ` (kur ${kurYaz(h.tutar / e)})` : ''}`, e, h.yon === 'giris' && !tamIade(h) ? h.tarih : '');
   // Ödeme günleri: önce ödenmişler düşer, yine sığmazsa sondakiler toplanır
   let plan = t.taksitler.filter((p) => p.tutar != null && p.durum !== 'opsiyonel').map((p) => ({ ad: taksitAdi(p.kalem), gun: p.vade, tutar: Number(p.tutar), kalan: p._kalan }));
   while (plan.length > 9 && plan[0].kalan <= 0) plan.shift();
@@ -82,13 +82,14 @@ function donemde(v, once, t, gun) {
   const baslayan = (x) => Number(x.h) > 0 && Number(x.h) < 1 && (once?.v ? !(eski.get(x.k) > 0) : x.bas >= sinir);
   adlar('Yapımına başlanan parça', 'Yapımına başlanan parçalar', v.parcalar.filter(baslayan));
   adlar('Başlayan aşama', 'Başlayan aşamalar', v.asamalar.filter(baslayan));
-  const gelen = t.gelenler.filter((h) => h.kategori !== 'İade' && (once?.odeme ? !once.odeme.includes(h.id) : h.tarih >= sinir)).reverse();
+  const yeniPara = t.gelenler.filter((h) => h.kategori !== 'İade' && (once?.odeme ? !once.odeme.includes(h.id) : h.tarih >= sinir)).reverse(), gelen = yeniPara.filter((h) => h.yon === 'giris');
   // Seçimler: öncekinden beri yeni ya da değişen, ve sizden beklenenler
   const kucuk = (x) => x.ad.toLocaleLowerCase('tr-TR').replace(/ \(.*\)$/, ''), eskiK = new Map((once?.v?.kisi?.l || []).map((x) => [x.k, `${x.d || ''}${x.kod || ''}`])), sec = (v.kisi?.l || []).filter((x) => x.d && once?.v && eskiK.get(x.k) !== `${x.d}${x.kod || ''}`);
   if (sec.length) l.push(eskiK.size ? `Seçimlerinizde değişen: ${liste(sec.map((x) => `${kucuk(x)} ${x.d}`))}.` : 'Renk ve malzeme seçimleriniz işlendi; ayrıntısı arka sayfada.');
   const eskiO = new Set((once?.v?.ops?.l || []).map((x) => x.k)), ops = once?.v ? (v.ops?.l || []).filter((x) => !eskiO.has(x.k)) : [];
   if (ops.length) l.push(eskiO.size || ops.length < 4 ? `Eklenen opsiyon: ${liste(ops.map((x) => x.ad))}.` : `${ops.length} opsiyonunuz işlendi; listesi arka sayfada.`);
   if (gelen.length > 2) l.push(`${gelen.length} ödeme alındı, toplam ${dv(topla(gelen, (h) => harEUR(h)), v.para)}.`); else for (const h of gelen) l.push(`${gunAy(h.tarih)}: ${dv(harEUR(h) ?? 0, v.para)} ödeme alındı.`);
+  for (const h of yeniPara.filter(tahsilatIadesi)) l.push(`${gunAy(h.tarih)}: ${dv(harEUR(h) ?? 0, v.para)} iade edildi.`);
   const bekle = (v.kisi?.l || []).filter((x) => !x.d), gunler = new Set(bekle.map((x) => x.son || '')), ortak = gunler.size === 1 && [...gunler][0];
   if (bekle.length) l.push(`Sizden beklenen seçim: ${liste(bekle.map((x) => `${kucuk(x)}${x.son && !ortak ? ` (en geç ${gunAy(x.son)})` : ''}`))}.${ortak ? ` En geç ${gunAy(ortak)}.` : ''}`);
   return l;

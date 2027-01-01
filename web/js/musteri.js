@@ -1,7 +1,7 @@
 // Barbossa ERP - müşteriler: adaydan teslime aşamalar, iletişim, müşteri carisi
 // Yazışma Kommo'da kalır; buraya yalnız ciddi görüşülen ve sipariş veren müşteri girer.
-import { $, $$, icerik, esc, ikon, baslik, bekci, bildir, sade, dosyaMetni, indir, excelDugme, genisYazi } from './ortak.js';
-import { V, yukle, denemeler, tekneOzeti, kayitlar, kayitYaz, kayitSil, musteri, gunAy, tTarih, gunEkle, bugun, dv, eu, topla, harEUR, alinanKur, yolOzeti } from './veri.js';
+import { $, $$, icerik, esc, ikon, baslik, bekci, bildir, sade, dosyaMetni, dosyaVer, excelDugme, genisYazi } from './ortak.js';
+import { V, yukle, denemeler, tekneOzeti, kayitlar, kayitYaz, kayitSil, musteri, gunAy, tTarih, gunEkle, bugun, dv, eu, topla, alinanKur, yolOzeti, cariE, tahsilatIadesi } from './veri.js';
 import { formModal, paraGirisi, hareketSatir, yolSatiri, planSatir, baglaSatirlar } from './formlar.js';
 import { iletisimDugmeleri } from './tedarikci.js';
 import { yeniTekne } from './tekne.js';
@@ -107,13 +107,15 @@ export async function gorMusteri(key) {
         ${r.not || r.adres || r.vergi ? `<h2 class="bb" style="margin-top:${sip.length ? 16 : 0}px">Notlar</h2><div class="kart" style="white-space:pre-line">${esc([r.not, r.adres && `Adres: ${r.adres}`, r.vergi && `Vergi: ${r.vergi}`].filter(Boolean).join('\n'))}</div>` : ''}</section></div>
     ${r._k && !sip.length ? '<div class="dugmeler"><button type="button" class="btn tehlike" id="m-sil">Müşteriyi sil</button></div>' : ''}`;
   baglaSatirlar(icerik, yenile); bilgiBagla(icerik, yenile);
-  $('#m-pdf')?.addEventListener('click', async () => { const d = await hesapOzeti(x); if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [d] })) { try { await navigator.share({ files: [d] }); return; } catch (e) { if (e.name === 'AbortError') return; } } indir(d); bildir('Hesap özeti indi'); });
+  $('#m-pdf')?.addEventListener('click', () => dokumVer(x));
   const yaz = async (d) => { await kayitYaz('musteri:', { ...r, ...d }); yenile(); };
   $$('[data-asama]').forEach((b) => (b.onclick = () => yaz({ asama: b.dataset.asama })));
   $('[data-takip]')?.addEventListener('click', () => yaz({ takip: gunEkle(bugun(), 7) }));
   $('#m-sil')?.addEventListener('click', async () => { if (!confirm(`${x.ad} silinsin mi? Değişiklik geçmişinden geri alabilirsin.`)) return; await kayitSil(r._k); bildir('Silindi'); location.hash = '#/musteriler'; });
 }
 
+// Hesap dökümünü paylaşır ya da indirir; sipariş sayfası yalnız kendi siparişiyle çağırır
+export const dokumVer = async (x) => dosyaVer(await hesapOzeti(x), 'Hesap dökümü indi');
 // Müşteriye verilebilecek hesap özeti: sözleşme, ödemeler, kalan ve taksit günleri. İç maliyet yazmaz.
 async function hesapOzeti(x) {
   const { Pdf, A4 } = await import('./pdf.js');
@@ -142,7 +144,7 @@ async function hesapOzeti(x) {
     let kalan = t.bedel ?? (t.kalan + (t.tahsil || t.yeni || 0));
     satir(['', t.bedel != null ? 'Sözleşme bedeli' : 'Başlangıç borcu', '', dv(kalan, d)], { kalin: true });
     if (once && t.bedel != null) { kalan -= once; satir([`${tTarih(V.h.kesim)} öncesi`, 'Alınan ödemeler', dv(once, d), dv(kalan, d)]); }
-    for (const h of [...t.gelenler].reverse()) { const e = harEUR(h) ?? 0; kalan -= e; satir([tTarih(h.tarih), h.doviz === 'EUR' ? 'Ödeme' : `Ödeme, ${dv(h.tutar, h.doviz)}. ${alinanKur(h)}`, dv(e, d), dv(kalan, d)]); }
+    for (const h of [...t.gelenler].reverse()) { const e = cariE(h); kalan -= e; satir([tTarih(h.tarih), tahsilatIadesi(h) ? 'İade' : h.doviz === 'EUR' ? 'Ödeme' : `Ödeme, ${dv(h.tutar, h.doviz)}. ${alinanKur(h)}`, dv(e, d), dv(kalan, d)]); }
     satir(['', 'Kalan borç', '', dv(t.kalan, d)], { kalin: true });
     if (t.acikTaksit.length) {
       y += 10; if (y > ALT - 60) yeniSayfa();

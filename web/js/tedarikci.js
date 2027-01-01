@@ -1,6 +1,6 @@
 // Barbossa ERP - tedarikçiler: seçme penceresi, liste, tedarikçi sayfası
 import { sb, D, $, $$, icerik, esc, ikon, baslik, bekci, bildir, hataVarsa, modal, sade, benzer, adetFmt, excelDugme, genisYazi } from './ortak.js';
-import { V, PIYASA, yukle, kalemleriYukle, tedAnahtar, tedAd, tedarikciListesi, tedarikcileriKur, kayitYaz, kayitSil, tedarikciBorclari, paraKumesi, parcaYaz, fiyatGecmisi, kendiTutari, kalemAnahtar, taslakListe, ekOdemesi, gunAy, dv, topla, sipAd } from './veri.js';
+import { V, PIYASA, yukle, kalemleriYukle, tedAnahtar, tedAd, tedarikciListesi, tedarikcileriKur, kayitYaz, kayitSil, tedarikciBorclari, paraKumesi, parcaYaz, fiyatGecmisi, kendiTutari, kalemAnahtar, taslakListe, ekOdemesi, tahsilatIadesi, gunAy, dv, topla, sipAd } from './veri.js';
 import { formModal, hareketSatir, baglaSatirlar } from './formlar.js';
 import { listeIndir } from './yedek.js';
 
@@ -121,7 +121,7 @@ export async function gorTedarikci(ham) {
   if (!gecerli()) return;
   const piyasa = k === 'piyasa', t = piyasa ? { k, ad: PIYASA, kayit: null } : V.ted.get(k);
   if (!t) { baslik('Tedarikçi'); icerik.innerHTML = '<div class="bos">Tedarikçi bulunamadı. <a href="#/tedarikciler">Listeye dön</a></div>'; return; }
-  const r = t.kayit || {}, al = alimlari(k), malli = al.filter((x) => x.t.satirlar.length), acik = al.filter((x) => x.t.borc.length || x.t.fazla.length), urun = urunleri(k), odeme = V.hareket.filter((h) => h.yon === 'cikis' && !ekOdemesi(h) && h.karsi_taraf && tedAnahtar(h.karsi_taraf) === k);
+  const r = t.kayit || {}, al = alimlari(k), malli = al.filter((x) => x.t.satirlar.length), acik = al.filter((x) => x.t.borc.length || x.t.fazla.length), urun = urunleri(k), odeme = V.hareket.filter((h) => h.yon === 'cikis' && !ekOdemesi(h) && !tahsilatIadesi(h) && h.karsi_taraf && tedAnahtar(h.karsi_taraf) === k);
   const b = tedarikciBorclari().find((x) => x.k === k), alinan = topla(al, (x) => topla(x.t.satirlar.filter((m) => m.hazir != null), (m) => m.gerceklesen));
   baslik(t.ad, { alt: esc([r.yetkili, r.tel, r.urunler].filter(Boolean).join(' · ')) || (piyasa ? 'Belli bir firmaya bağlı olmayan alımlar' : 'Telefonu yazılmadı'), eylem: piyasa ? '' : `${iletisimDugmeleri(r)}<button type="button" class="btn ikincil" id="t-birlestir">Birleştir</button><button type="button" class="btn" id="t-duz">${ikon('kalem', 17)}Düzenle</button>` });
   const satirlar = al.flatMap(({ a, t: h }) => h.satirlar.filter((m) => m.sistem !== 'fis').map((m) => ({ a, m })));

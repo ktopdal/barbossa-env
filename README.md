@@ -20,6 +20,7 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `web/js/tedarikci.js`, `malzeme.js`, `maliyet.js` | Tedarikçi seçme penceresi ve kartları; envanter; kabuk, kalıp ve tekne maliyeti |
 | `web/js/gunluk.js`, `gecmis.js` | Değişiklik günlüğü (her yazmanın önceki ve sonraki hâli) ve geri alma |
 | `web/js/arama.js` | Programın her yerinde arama |
+| `web/js/yazi.js` | Karşı tarafa imzalatılan yazılar (PDF): virman yazısı ve para geri verildiyse iade alındı yazısı |
 | `web/js/bilgi.js`, `ozet.js`, `ozetbelge.js` | Müşteri özeti: 15 günde bir giden PDF. İlk sayfa yapım ve hesap; kişiselleştirme ve opsiyon girildiyse arkasında onların sayfaları. `tuval.js` aynı sayfaları ekranda çizer, `web/img/hazir/` modelin hazır fotoğrafları |
 | `web/js/secim.js`, `kisisel.js`, `opsiyon.js` | Müşterinin seçimleri (`#/secim/<sipariş>`): gövde rengi, mobilya, dört döşeme alanı, tik, zemin, tezgâh; opsiyonlar ve satın alma listesine girişleri |
 | `web/js/secenek.js`, `gorsel.js` | Sitedeki Tasarla sayfasının renk, ahşap ve kumaş listesi (fiyatsız); teknenin seçilen renklerdeki fotoğrafı. Fotoğraf katmanları `barbossa.com.tr/assets/configure/` altından okunur |

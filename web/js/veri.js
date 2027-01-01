@@ -92,8 +92,20 @@ export function eurDeger(tutar, doviz, ozel) {
 export const tlDeger = (tutar, doviz, ozel) => { const k = kur(doviz, ozel); return tutar == null || k == null ? null : Number(tutar) * k; };
 // Kayda yazılacak euro karşılığı: o günün kuru henüz yayımlanmadıysa boş bırakılır, kur gelince kendiliğinden doğru hesaplanır
 export const gunEURKayit = (tutar, doviz, iso) => (doviz !== 'EUR' && V.kurlar?.[iso] ? gunEUR(tutar, doviz, iso) : null);
-// Gelen € ya da $ bozdurulduysa eline geçen TL: borçtan döviz düşer, kasaya bu TL girer
-export const bozdurulan = (h) => (h.yon === 'giris' && h.doviz !== 'TRY' && h.tl_karsiligi != null ? Number(h.tl_karsiligi) : null);
+// Geri verilen tahsilat (müşteriye ya da parayı gönderene): borç yeniden açılır, teknenin maliyetine girmez. Hangi paranın iadesi olduğu notun sonundaki işarettedir: [iade:gün:tutar:para:gönderen]
+export const TAHSILAT_IADE = 'Tahsilat iadesi';
+export const tahsilatIadesi = (h) => h.yon === 'cikis' && h.kategori === TAHSILAT_IADE;
+const IADE = /\s*\[iade:(\d{4}-\d\d-\d\d):([\d.]+):([A-Z]{3}):[^\]]*\]\s*$/;
+export const iadeIsareti = (h) => { const m = (h.notlar || '').match(IADE); return m && { tarih: m[1], tutar: Number(m[2]), doviz: m[3] }; };
+export const iadeIsaretle = (h) => `[iade:${h.tarih}:${Number(h.tutar)}:${h.doviz}:${sade(virman(h)?.ad || h.karsi_taraf)}]`;
+export const iadeNotu = (h) => `${gunAy(h.tarih, true)} ödemesinin iadesi ${iadeIsaretle(h)}`;
+export const iadeleri = (h) => V.hareket.filter((x) => tahsilatIadesi(x) && x.siparis_id === h.siparis_id && (x.notlar || '').includes(iadeIsaretle(h)));
+export const iadeAsli = (r) => V.hareket.find((h) => h.yon === 'giris' && h.siparis_id === r.siparis_id && (r.notlar || '').includes(iadeIsaretle(h))); // geri verilen tahsilatın kendisi
+export const iadeKalan = (h) => (harEUR(h) ?? 0) - topla(iadeleri(h), harEUR); // geri verilmeyen kısmı, €
+export const tamIade = (h) => h.yon === 'giris' && iadeleri(h).length > 0 && iadeKalan(h) < 0.01;
+export const cariE = (h) => (h.yon === 'giris' ? 1 : -1) * (harEUR(h) ?? 0); // caride: gelen artı, geri verilen eksi
+// Gelen € ya da $ bozdurulduysa eline geçen TL: borçtan döviz düşer, kasaya bu TL girer. Geri verirken euro TL ile alındıysa kasadan o TL çıkar
+export const bozdurulan = (h) => ((h.yon === 'giris' || tahsilatIadesi(h)) && h.doviz !== 'TRY' && h.tl_karsiligi != null ? Number(h.tl_karsiligi) : null);
 export const harTL = (h) => (h.tl_karsiligi != null ? Number(h.tl_karsiligi) : tlDeger(h.tutar, h.doviz));
 // Kayıtlı euro karşılığı esastır; yoksa ödeme gününün kuru. Tekne tahsilatında karşılık elle girilir, kurdan türetilmez.
 export const harEUR = (h) => (h.sozlesme_dovizinde != null ? Number(h.sozlesme_dovizinde) : h.doviz === 'EUR' ? Number(h.tutar)
@@ -107,7 +119,7 @@ export const yolGrubu = (h) => (h.yon !== 'giris' || h.kategori === 'İade' ? ''
 export const virman = (h) => { const [, durum, ad] = (h.yon === 'giris' && (h.belge || '').match(/^Virman yazısı (alınacak|alındı) · (.+)$/)) || []; return ad ? { ad, alindi: durum === 'alındı' } : null; };
 export const virmanYaz = (ad, alindi) => `Virman yazısı ${alindi ? 'alındı' : 'alınacak'} · ${ad}`;
 // Bir müşteriden gelenin dökümü: "Şirket hesabı 3.000 € · Talimat ile 10.000 € · Yolu yazılmayan 10.000 €". once: önceden alınan toplam, yolu bilinmez
-export const yolOzeti = (gelenler, once, d) => [...Object.entries(YOL), ['', 'Yolu yazılmayan']].map(([k, ad]) => [ad, (k ? 0 : Number(once) || 0) + topla(gelenler.filter((h) => yolGrubu(h) && (k ? h.kanal === k : !YOL[h.kanal])), harEUR)]).filter(([, n]) => n > 0.004).map(([ad, n]) => `${ad} ${dv(n, d)}`).join(' · ');
+export const yolOzeti = (gelenler, once, d) => [...Object.entries(YOL), ['', 'Yolu yazılmayan']].map(([k, ad]) => [ad, (k ? 0 : Number(once) || 0) + topla(gelenler.filter((h) => yolGrubu(h) && (k ? h.kanal === k : !YOL[h.kanal])), harEUR)]).concat([['Geri verilen', topla(gelenler.filter(tahsilatIadesi), harEUR)]]).filter(([, n]) => n > 0.004).map(([ad, n]) => `${ad} ${dv(n, d)}`).join(' · ');
 // Kartla ödenen kasadan çıkmaz, kart borcuna yazılır; ekstre ödenince kasadan çıkar
 export const kartli = (h) => h.kanal === 'Kredi kartı' && (h.yon === 'cikis' || h.kategori === 'İade');
 export const belgeli = (h) => /^(Fatura|Resmî makbuz)/.test(h.belge || '');
@@ -267,7 +279,7 @@ export async function kayitYaz(on, y) {
 }
 // Düzenli ödemenin hangi vadesine ait olduğu, hareketin notunun sonundaki işaretten bilinir: [duzenli:anahtar:2027-01-03] (bir kısmı ödendiyse :kismi)
 const ISARET = /\s*\[(duzenli:[^\]]+)\]\s*$/;
-export const notMetni = (n) => (n || '').replace(ISARET, '');
+export const notMetni = (n) => (n || '').replace(ISARET, '').replace(IADE, '');
 export const notIsareti = (n) => (n || '').match(ISARET)?.[1] || '';
 export async function kayitSil(k) { hataVarsa((await sb.from('nakit_ayarlar').delete().eq('anahtar', k)).error); delete V.ayar[k]; tedarikcileriKur(); }
 export const tedAnahtar = (ad) => { const k = sade(ad); return !k || /^piyasa(dan)?$/.test(k) ? 'piyasa' : k; };
@@ -496,10 +508,10 @@ export function hesapla() {
 
   // Teknelere göre tahsil edilen (sözleşme dövizinde) -> ilk açık vadeden düşülür
   const sipTahsil = new Map();
-  for (const h of har.filter((x) => x.yon === 'giris' && x.siparis_id && x.kategori !== 'İade')) {
+  for (const h of har.filter((x) => x.siparis_id && ((x.yon === 'giris' && x.kategori !== 'İade') || tahsilatIadesi(x)))) {
     const s = V.siparisler.find((x) => x.id === h.siparis_id);
     const m = h.sozlesme_dovizinde != null ? Number(h.sozlesme_dovizinde) : s && h.doviz === s.para_birimi ? Number(h.tutar) : 0;
-    sipTahsil.set(h.siparis_id, (sipTahsil.get(h.siparis_id) || 0) + m);
+    sipTahsil.set(h.siparis_id, (sipTahsil.get(h.siparis_id) || 0) + (h.yon === 'giris' ? m : -m));
   }
   const kalanTahsil = new Map(sipTahsil);
   const planOdenen = new Map();
@@ -570,6 +582,7 @@ export function hesapla() {
       for (const h of nakit.filter((x) => x.tarih >= bas && x.tarih <= son)) {
         const v = harEUR(h) ?? 0;
         if (h.yon === 'giris') { d.giris[h.kategori === 'Sipariş tahsilatı' ? 'Sipariş tahsilatı' : 'Diğer giriş'] += v; d.gerceklesenG += v; }
+        else if (tahsilatIadesi(h)) { d.giris['Sipariş tahsilatı'] -= v; d.gerceklesenG -= v; }
         else { d.cikis[ozetAdi(h.kategori)] += v; d.gerceklesenC += v; }
       }
       let gecG = 0;
@@ -634,7 +647,7 @@ export function tekneOzeti(s) {
   const tahsil = once != null ? once + yeni : bedel != null && alacak != null ? bedel - alacak + yeni : null;
   const taksitler = V.plan.filter((p) => p.siparis_id === s.id && p.yon === 'giris' && p.durum !== 'iptal');
   const acikTaksit = taksitler.filter((p) => p._kalan > 0 && p.durum !== 'opsiyonel');
-  const gelenler = V.h.har.filter((h) => h.siparis_id === s.id && h.yon === 'giris');
+  const gelenler = V.h.har.filter((h) => h.siparis_id === s.id && (h.yon === 'giris' || tahsilatIadesi(h)));
   const geciken = topla(acikTaksit.filter((p) => p.vade && p.vade < V.h.today), (p) => p._kalan);
   const uretim = V.maliyet.filter((m) => m.kapsam === 'uretim' && m.siparis_id === s.id);
   const parcalar = uretim.filter((m) => Number(m.hedef) >= 1), ekIsler = uretim.filter((m) => !(Number(m.hedef) >= 1) && m.bolum === EK_IS), asamalar = uretim.filter((m) => !(Number(m.hedef) >= 1) && m.bolum !== EK_IS);
@@ -684,7 +697,7 @@ export function maliyetOzeti(t, kalemler) {
   const alinan = (b) => topla(alim.filter((m) => m.bolum === b), (m) => m.gerceklesen);
   const siparisli = new Set(alim.filter((m) => m.gerceklesen != null).flatMap((m) => kodlar(m.sistem))); // aynı kalem iki kez sayılmasın
   const fiyat = sonFiyatlar(), fiyatli = kalemler.filter((k) => fiyat.has(kalemAnahtar(k)));
-  const baska = V.h.har.filter((h) => h.yon === 'cikis' && h.siparis_id === s.id && !sipKodlari(h.notlar).some((k) => V.alim.some((a) => a.kod === k)));
+  const baska = V.h.har.filter((h) => h.yon === 'cikis' && !tahsilatIadesi(h) && h.siparis_id === s.id && !sipKodlari(h.notlar).some((k) => V.alim.some((a) => a.kod === k)));
   const asama = t.uretim.filter((m) => m.plan_toplam != null || m.gerceklesen != null);
   const iscilikVar = iscilik.some((m) => m.plan_toplam != null || m.gerceklesen != null);
   const satirlar = [

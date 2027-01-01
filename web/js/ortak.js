@@ -154,6 +154,12 @@ export function indir(dosya) {
   setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 }
 
+// Telefonda paylaşma menüsünü açar; bilgisayarda ve paylaşılamıyorsa indirir
+export async function dosyaVer(dosya, yazi) {
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [dosya] })) { try { await navigator.share({ files: [dosya] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  indir(dosya); bildir(yazi);
+}
+
 export async function sayfalarYukle() {
   const s = await sb.from('sayfalar').select('*').order('sira').order('id');
   if (!s.error) D.sayfalar = s.data || [];
