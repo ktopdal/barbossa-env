@@ -135,7 +135,7 @@ export function modal(html, hazir, sinif = '') {
   arka.className = `modal-arka ${/^(genis|dar)$/.test(sinif) ? '' : sinif}`;
   arka.innerHTML = `<div class="modal ${sinif === 'genis' ? 'genis' : ''}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   const tus = (e) => { if (e.key === 'Escape' && arka === document.body.querySelector('.modal-arka:last-of-type')) kapat(); };
-  const kapat = () => { arka.remove(); document.removeEventListener('keydown', tus); if (onceki?.isConnected && !document.querySelector('.modal-arka')) onceki.focus?.({ preventScroll: true }); };
+  const kapat = () => { arka.remove(); document.removeEventListener('keydown', tus); arka.dispatchEvent(new Event('kapandi')); if (onceki?.isConnected && !document.querySelector('.modal-arka')) onceki.focus?.({ preventScroll: true }); };
   // Yalnız dışarıda başlayıp dışarıda biten tıklama kapatır (yazı seçerken yanlışlıkla kapanmasın)
   let disarida = false;
   arka.addEventListener('pointerdown', (e) => { disarida = e.target === arka; });
@@ -152,12 +152,6 @@ export function indir(dosya) {
   a.href = URL.createObjectURL(dosya); a.download = dosya.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
-}
-
-// Telefonda paylaşma menüsünü açar; bilgisayarda ve paylaşılamıyorsa indirir
-export async function dosyaVer(dosya, yazi) {
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [dosya] })) { try { await navigator.share({ files: [dosya] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  indir(dosya); bildir(yazi);
 }
 
 export async function sayfalarYukle() {

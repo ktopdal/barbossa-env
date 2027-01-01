@@ -1,6 +1,7 @@
 // Barbossa ERP - satın alma fişi: gönderme, mal gelişi, tedarikçiye göre ödeme, ek masraf
 import { sb, D, $, $$, icerik, esc, ikon, adetFmt, baslik, bekci, bildir, hataVarsa, modal, sayiOku, sayiYaz, indir } from './ortak.js';
 import { V, PIYASA, MAHSUP, yukle, kalemleriYukle, kalemAnahtar, kodlar, ekKalem, bugun, gunAy, tTarih, dv, gunEUR, gunEURKayit, gunKur, kurYaz, topla, tedAd, tedAnahtar, kendiTutari, parcaYaz, paraKumesi, tedarikciHesabi, ayar, DOVIZLER, SIMGE } from './veri.js';
+import { yazdir } from './cikti.js';
 import { formModal, hareketSatir, baglaSatirlar } from './formlar.js';
 import { tedarikciSec } from './tedarikci.js';
 import { durumRozeti, tekneAdi, mik, yuv, borcYaz, fazlaYaz, taslagaEkle } from './satinalma.js';
@@ -332,7 +333,7 @@ async function gonderPenceresi(a0, yenile) {
   modal(`<h2>Talebi gönder</h2><p class="soluk" style="margin:0">${esc(a.kod)}, ${esc(tekneAdi(a.tekne))}, ${a.satirlar.length} ürün${bekleyen.length && bekleyen.length < a0.kalemler.length ? ' (yalnız bekleyenler)' : ''}. Mesajda ve dosyalarda fiyat yazmaz.</p>
     <h3>Mesaj olarak</h3><div class="dugmeler" style="margin-top:0">${bag(wa, 'WhatsApp', 'mesaj', '', true)}${bag(mail, 'E-posta', 'posta', 'ikincil')}${telefon ? '' : bag(gmail, 'Gmail', 'posta', 'ikincil', true)}<button type="button" class="btn ikincil" id="g-kopya">${ikon('kopya', 16)}Kopyala</button></div>
     <h3>Dosya olarak</h3><div class="liste">${DOSYA.map(([k, ad, not]) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">${ad}</span><span class="soluk" style="display:block">${not}</span></span>
-      <button type="button" class="btn kucuk" data-paylas="${k}" hidden>Paylaş</button><button type="button" class="btn ikincil kucuk" data-indir="${k}" disabled>İndir</button></div>`).join('')}</div>
+      ${k === 'pdf' ? `<button type="button" class="btn ikincil kucuk" data-yazdir aria-label="PDF, yazdır" title="Yazdır">${ikon('yazici', 17)}</button>` : ''}<button type="button" class="btn kucuk" data-paylas="${k}" hidden>Paylaş</button><button type="button" class="btn ikincil kucuk" data-indir="${k}" disabled>İndir</button></div>`).join('')}</div>
     <p class="soluk" id="g-ipucu" style="margin:8px 0 0">Dosyalar hazırlanıyor…</p>
     <label class="satir" style="margin-top:10px;font-weight:600"><input type="checkbox" id="g-durum" ${a0.gonderildi ? 'checked' : ''}> Satın almacıya gönderildi</label>
     <div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Kapat</button></div>`, async (m) => {
@@ -346,6 +347,7 @@ async function gonderPenceresi(a0, yenile) {
     $('#g-durum', m).onchange = (x) => isaretle(x.target.checked);
     $$('[data-gonder]', m).forEach((b) => b.addEventListener('click', () => isaretle(true)));
     $('#g-kopya', m).onclick = () => kopyala(duzMetin);
+    $('[data-yazdir]', m).onclick = () => yazdir(F.siparisBelgesi(a));
     $$('[data-uzun]', m).forEach((b) => b.addEventListener('click', () => kopyala(duzMetin, 'Liste uzun olduğu için metin kopyalandı. Açılan mesaja yapıştır.')));
     // Dosyalar baştan hazırlanır; paylaşma menüsü ancak dokunur dokunmaz açılabiliyor
     const hazir = {};

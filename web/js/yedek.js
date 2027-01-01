@@ -65,7 +65,7 @@ const TABLO = [
   ['kalemler', 'Envanter ürünü', (k) => k.has('grup_id') && k.has('tedarikci_kodu')], ['kalem_fiyatlari', 'Envanter fiyatı', (k) => k.has('kalem_id') && k.has('birim_fiyat')], ['sayfa_notlari', 'Liste notu', (k) => k.has('durum_notu')], ['paketler', 'Paket', (k) => k.has('opsiyonel')],
   ['nakit_ayarlar', 'Ayar, müşteri, tedarikçi, personel, düzenli ödeme, opsiyon ve kişiselleştirme kartı', (k) => k.has('anahtar')],
 ];
-const SIP_ANAHTAR = /^(bilgi|opsiyon|kisisel|belge):(\d+)(.*)$/; // bir siparişe ait kayıtların anahtarı
+const SIP_ANAHTAR = /^(bilgi|opsiyon|kisisel|belge|teslim):(\d+)(.*)$/; // bir siparişe ait kayıtların anahtarı
 const SAYILMAZ = new Set(['olusturma', 'olusturan']), BAG = { sayfa_id: 'sayfalar', grup_id: 'urun_gruplari', siparis_id: 'siparisler', plan_id: 'nakit_plan', kalem_id: 'kalemler' };
 const anahtar = (t) => (t === 'nakit_ayarlar' ? 'anahtar' : t === 'kalem_fiyatlari' ? 'kalem_id' : 'id'), bos = (v) => v == null || v === '';
 const ayniMi = (a, b) => (bos(a) && bos(b)) || String(a) === String(b) || (!bos(a) && !bos(b) && Number.isFinite(Number(a)) && Math.abs(Number(a) - Number(b)) < 1e-9);
@@ -140,7 +140,7 @@ async function baglariYenile(yeniNo) {
     const r = await sb.from('nakit_ayarlar').select('*').like('anahtar', 'musteri:%');
     hataVarsa(r.error);
     for (const x of r.data) { let m; try { m = JSON.parse(x.deger); } catch { continue; } const l = (m.siparisler || []).map((n) => sip.get(String(n)) ?? n); if (String(l) !== String(m.siparisler || [])) hataVarsa((await sb.from('nakit_ayarlar').update({ deger: JSON.stringify({ ...m, siparisler: l }) }).eq('anahtar', x.anahtar)).error); }
-    const o = await sb.from('nakit_ayarlar').select('anahtar').or('anahtar.like.bilgi:%,anahtar.like.opsiyon:%,anahtar.like.kisisel:%,anahtar.like.belge:%');
+    const o = await sb.from('nakit_ayarlar').select('anahtar').or('anahtar.like.bilgi:%,anahtar.like.opsiyon:%,anahtar.like.kisisel:%,anahtar.like.belge:%,anahtar.like.teslim:%');
     hataVarsa(o.error);
     for (const { anahtar: a } of o.data) { const [, on, no, son] = a.match(SIP_ANAHTAR) || []; if (sip.has(no) && ![...sip.values()].map(String).includes(no)) hataVarsa((await sb.from('nakit_ayarlar').update({ anahtar: `${on}:${sip.get(no)}${son}` }).eq('anahtar', a)).error); }
   }

@@ -1,6 +1,6 @@
 // Barbossa ERP - müşteriler: adaydan teslime aşamalar, iletişim, müşteri carisi
 // Yazışma Kommo'da kalır; buraya yalnız ciddi görüşülen ve sipariş veren müşteri girer.
-import { $, $$, icerik, esc, ikon, baslik, bekci, bildir, sade, dosyaMetni, dosyaVer, excelDugme, genisYazi } from './ortak.js';
+import { $, $$, icerik, esc, ikon, baslik, bekci, bildir, sade, dosyaMetni, excelDugme, genisYazi } from './ortak.js';
 import { V, yukle, denemeler, tekneOzeti, kayitlar, kayitYaz, kayitSil, musteri, gunAy, tTarih, gunEkle, bugun, dv, eu, topla, alinanKur, yolOzeti, cariE, tahsilatIadesi } from './veri.js';
 import { formModal, paraGirisi, hareketSatir, yolSatiri, planSatir, baglaSatirlar } from './formlar.js';
 import { iletisimDugmeleri } from './tedarikci.js';
@@ -8,6 +8,7 @@ import { yeniTekne } from './tekne.js';
 import { listeIndir } from './yedek.js';
 import { bilgiDurumu } from './bilgi.js';
 import { bilgiSatirlari, bagla as bilgiBagla } from './ozet.js';
+import { ikiTus, ikiTusBagla, sayfaSayisi } from './cikti.js';
 
 export const ASAMA = { aday: 'Aday', teklif: 'Teklif verildi', sozlesme: 'Sözleşme aşamasında', siparis: 'Siparişi var', teslim: 'Teslim edildi', vazgecti: 'Vazgeçti' };
 const KAYNAK = ['', 'Fuar', 'Instagram', 'WhatsApp', 'Tavsiye', 'Web sitesi', 'sahibinden', 'Eski müşteri', 'Diğer'];
@@ -103,29 +104,25 @@ export async function gorMusteri(key) {
       <div class="kart"><div class="satir" style="flex-wrap:wrap"><span class="esnek" style="min-width:160px">Aşamayı değiştir</span>${['aday', 'teklif', 'sozlesme', 'vazgecti'].map((k) => `<button type="button" class="btn kucuk ${x.asama === k ? '' : 'ikincil'}" data-asama="${k}">${ASAMA[k]}</button>`).join('')}<button type="button" class="btn kucuk ikincil" data-takip="7">1 hafta sonra ara</button></div></div>`}
     <div class="iki"><section><h2 class="bb">${sip.length ? 'Siparişleri' : 'Siparişi'}</h2><div class="liste">${sip.map((t) => `<a class="kalem" href="#/tekne/${t.s.id}"><span class="esnek"><span class="ad">${esc(t.s.ad)}</span><span class="soluk" style="display:block">${esc([t.durum, t.s.teslim_hedefi ? `teslim ${gunAy(t.s.teslim_hedefi, true)}` : 'teslim günü seçilmedi'].join(', '))}</span></span><b class="n">${dv(t.kalan, t.s.para_birimi)}</b></a>`).join('') || '<div class="kalem soluk" style="cursor:default">Henüz sipariş yok. Anlaşınca "Siparişe çevir" ile tekne açılır.</div>'}</div>
         ${sip.length ? `<h2 class="bb" style="margin-top:16px">Bilgilendirme</h2><div class="liste">${bilgiSatirlari(sip.map((t) => bilgiDurumu(t.s)))}</div>` : ''}${plan.length ? `<h2 class="bb" style="margin-top:16px">Beklenen taksitler</h2><div class="liste">${plan.map(planSatir).join('')}</div>` : ''}</section>
-      <section>${sip.length ? `<div class="bb-satir"><h2>Cari hareketleri</h2><button type="button" class="metin-btn ic" id="m-pdf">Yalnız hesap dökümü, PDF</button></div>${yolSatiri(yolOzeti(gelen, topla(sip, (t) => Number(t.s.onceden_alinan) || 0)))}<div class="liste">${gelen.map((h) => hareketSatir(h, { teknesiz: sip.length === 1 })).join('')}${sip.filter((t) => Number(t.s.onceden_alinan)).map((t) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">Önceden alınan</span><span class="soluk" style="display:block">${tTarih(V.h.kesim)} öncesi${sip.length > 1 ? `, ${esc(t.s.ad)}` : ''}</span></span><b class="arti n">+${dv(t.s.onceden_alinan, t.s.para_birimi)}</b></div>`).join('') || (gelen.length ? '' : '<div class="kalem soluk" style="cursor:default">Henüz tahsilat yok.</div>')}</div>` : ''}
+      <section>${sip.length ? `<div class="bb-satir"><h2>Cari hareketleri</h2><span class="belge-adi" id="m-dokum">Hesap dökümü${ikiTus('dokum', 'Hesap dökümü')}</span></div>${yolSatiri(yolOzeti(gelen, topla(sip, (t) => Number(t.s.onceden_alinan) || 0)))}<div class="liste">${gelen.map((h) => hareketSatir(h, { teknesiz: sip.length === 1 })).join('')}${sip.filter((t) => Number(t.s.onceden_alinan)).map((t) => `<div class="kalem" style="cursor:default"><span class="esnek"><span class="ad">Önceden alınan</span><span class="soluk" style="display:block">${tTarih(V.h.kesim)} öncesi${sip.length > 1 ? `, ${esc(t.s.ad)}` : ''}</span></span><b class="arti n">+${dv(t.s.onceden_alinan, t.s.para_birimi)}</b></div>`).join('') || (gelen.length ? '' : '<div class="kalem soluk" style="cursor:default">Henüz tahsilat yok.</div>')}</div>` : ''}
         ${r.not || r.adres || r.vergi ? `<h2 class="bb" style="margin-top:${sip.length ? 16 : 0}px">Notlar</h2><div class="kart" style="white-space:pre-line">${esc([r.not, r.adres && `Adres: ${r.adres}`, r.vergi && `Vergi: ${r.vergi}`].filter(Boolean).join('\n'))}</div>` : ''}</section></div>
     ${r._k && !sip.length ? '<div class="dugmeler"><button type="button" class="btn tehlike" id="m-sil">Müşteriyi sil</button></div>' : ''}`;
   baglaSatirlar(icerik, yenile); bilgiBagla(icerik, yenile);
-  $('#m-pdf')?.addEventListener('click', () => dokumVer(x));
+  if ($('#m-dokum')) ikiTusBagla($('#m-dokum'), () => dokumBelgesi(x));
   const yaz = async (d) => { await kayitYaz('musteri:', { ...r, ...d }); yenile(); };
   $$('[data-asama]').forEach((b) => (b.onclick = () => yaz({ asama: b.dataset.asama })));
   $('[data-takip]')?.addEventListener('click', () => yaz({ takip: gunEkle(bugun(), 7) }));
   $('#m-sil')?.addEventListener('click', async () => { if (!confirm(`${x.ad} silinsin mi? Değişiklik geçmişinden geri alabilirsin.`)) return; await kayitSil(r._k); bildir('Silindi'); location.hash = '#/musteriler'; });
 }
 
-// Hesap dökümünü paylaşır ya da indirir; sipariş sayfası yalnız kendi siparişiyle çağırır
-export const dokumVer = async (x) => dosyaVer(await hesapOzeti(x), 'Hesap dökümü indi');
-// Müşteriye verilebilecek hesap özeti: sözleşme, ödemeler, kalan ve taksit günleri. İç maliyet yazmaz.
-async function hesapOzeti(x) {
-  const { Pdf, A4 } = await import('./pdf.js');
-  let resim = null;
-  try { const r = await fetch('icons/logo-siparis.jpg'); if (r.ok) resim = { en: 270, boy: 477, veri: new Uint8Array(await r.arrayBuffer()) }; } catch { /* logosuz da olur */ }
-  const p = new Pdf({ baslik: `Hesap özeti, ${x.ad}`, resim }), K = 40, EN = A4.en - 2 * K, ALT = A4.boy - 50, LAC = '#0E2A3C', SOLUK = '#536371';
-  let y = 0;
-  const yeniSayfa = () => { p.sayfa(); y = 44; };
-  p.sayfa();
-  if (resim) p.resimKoy(A4.en - K - 38, 34, 38, 38 * 477 / 270);
+// Müşteriye verilebilecek hesap dökümü: sözleşme, ödemeler, kalan ve taksit günleri. İç maliyet yazmaz. Sipariş sayfası yalnız kendi siparişiyle çağırır
+export const dokumBelgesi = (x) => ({ ad: 'Hesap dökümü', baslik: `Hesap özeti, ${x.ad}`, dosya: `Hesap_ozeti_${dosyaMetni(x.ad)}`, logo: true, ciz: (p) => dokumCiz(p, x, sayfaSayisi((q) => dokumCiz(q, x, 0))) });
+function dokumCiz(p, x, toplam) {
+  const A = { en: 595.28, boy: 841.89 }, K = 40, EN = A.en - 2 * K, ALT = A.boy - 50, LAC = '#0E2A3C', SOLUK = '#536371';
+  let y = 0, no = 0;
+  const yeniSayfa = () => { p.sayfa(); y = 44; p.yaz(K, A.boy - 24, 'Barbossa Marine & Yacht', 9, { r: SOLUK }); p.yaz(A.en - K, A.boy - 24, `${++no} / ${toplam}`, 9, { r: SOLUK, sag: true }); };
+  yeniSayfa();
+  if (p.resimler.logo) p.resimCiz('logo', A.en - K - 38, 34, 38, 38 * 477 / 270);
   p.yaz(K, 58, 'Hesap özeti', 20, { kalin: true, r: LAC }); p.yaz(K, 79, x.ad, 13, { kalin: true }); p.yaz(K, 96, gunAy(bugun(), true), 11, { r: SOLUK });
   y = 122;
   const satir = (h, { bas = false, kalin = bas } = {}) => {
@@ -153,8 +150,4 @@ async function hesapOzeti(x) {
     }
     y += 22;
   }
-  p.sayfalar.forEach((s, i) => { p.s = s; p.yaz(K, A4.boy - 24, 'Barbossa Marine & Yacht', 9, { r: SOLUK }); p.yaz(A4.en - K, A4.boy - 24, `${i + 1} / ${p.sayfalar.length}`, 9, { r: SOLUK, sag: true }); });
-  const t = new Date(), iki = (n) => String(n).padStart(2, '0');
-  const b = p.blob();
-  return new File([b], `Hesap_ozeti_${dosyaMetni(x.ad)}_${bugun()}_${iki(t.getHours())}${iki(t.getMinutes())}.pdf`, { type: b.type });
 }

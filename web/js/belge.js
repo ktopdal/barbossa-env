@@ -1,10 +1,12 @@
-// Barbossa ERP - imzalı belgeler: sözleşme, motor sözleşmesi, opsiyon sözleşmesi. Program bunları okumaz, yalnız saklar ve isteyince verir.
+// Barbossa ERP - imzalı belgeler: sözleşme, motor sözleşmesi, opsiyon sözleşmesi, teslim tutanağı. Program bunları okumaz, yalnız saklar ve isteyince verir.
+// Teslim tutanağının imzalanacak hâli yazi.js'ten çıkar; imzalananın fotoğrafı buraya yüklenir.
 // Kayıt: nakit_ayarlar 'belge:<sipariş>:<tür>' { sayfalar: [{ yol, en, boy }], gun }. Sayfalar JPEG olarak usta taleplerinin kapalı deposunda durur.
-import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, indir, dosyaMetni } from './ortak.js';
+import { sb, D, $, $$, esc, ikon, bildir, hataVarsa, modal, dosyaMetni } from './ortak.js';
+import { ikiTus, ikiTusBagla, yazdir, paylas, pdfIndir } from './cikti.js';
 import { V, yukle as veriOku, kayitYaz, kayitSil, bugun, gunAy } from './veri.js';
 
-export const BELGE = { sozlesme: 'Sözleşme', motor: 'Motor sözleşmesi', opsiyon: 'Opsiyon sözleşmesi' };
-const DEPO = 'talep-fotolari', ALT = { sozlesme: '', motor: '', opsiyon: 'İmzalanan opsiyon teklifi' };
+export const BELGE = { sozlesme: 'Sözleşme', motor: 'Motor sözleşmesi', opsiyon: 'Opsiyon sözleşmesi', teslim: 'Tekne teslim tutanağı' };
+const DEPO = 'talep-fotolari', ALT = { sozlesme: '', motor: '', opsiyon: 'İmzalanan opsiyon teklifi', teslim: 'Teslim günü müşteri imzalar' };
 const telefon = () => matchMedia('(pointer: coarse)').matches;
 export const belgeKaydi = (id, tur) => { try { return JSON.parse(V.ayar[`belge:${id}:${tur}`]?.deger || 'null') || { sayfalar: [] }; } catch { return { sayfalar: [] }; } };
 export const belgeler = (id) => Object.entries(BELGE).map(([tur, ad]) => ({ tur, ad, n: belgeKaydi(id, tur).sayfalar?.length || 0, gun: belgeKaydi(id, tur).gun })).filter((x) => x.n);
@@ -23,8 +25,12 @@ async function dosyaSil(yollar) {
 // Deneme siparişi silinirken: yalnız onun kendi sayfaları, başka siparişin dosyasına dokunulmaz
 export const belgeleriSil = (id) => dosyaSil(Object.keys(BELGE).flatMap((tur) => belgeKaydi(id, tur).sayfalar || []).map((x) => x.yol).filter((y) => y.includes(`/belge-${id}-`)));
 
-export const belgeKarti = (s) => `<section class="kart"><h2>İmzalı belgeler</h2><div class="belge-liste">${Object.entries(BELGE).map(([tur, ad]) => { const r = belgeKaydi(s.id, tur), n = r.sayfalar?.length || 0; return `<button type="button" class="belge-satir" data-belge="${tur}"><span class="${n ? 'var' : ''}">${ikon('dosya', 20)}</span><span class="esnek"><b>${ad}</b><span class="soluk">${n ? `${n} sayfa, ${gunAy(r.gun)}` : ALT[tur] || 'Yüklenmedi'}</span></span><span class="btn kucuk ${n ? 'ikincil' : ''}">${n ? 'Aç' : 'Yükle'}</span></button>`; }).join('')}</div></section>`;
-export const belgeBagla = (s, yenile, kok = document) => $$('[data-belge]', kok).forEach((b) => (b.onclick = () => pencere(s, b.dataset.belge, yenile)));
+export const belgeKarti = (s) => `<section class="kart"><h2>İmzalı belgeler</h2><div class="belge-liste">${Object.entries(BELGE).map(([tur, ad]) => { const r = belgeKaydi(s.id, tur), n = r.sayfalar?.length || 0; return `<div class="belge-satir"><span class="${n ? 'var' : ''}">${ikon('dosya', 20)}</span><span class="esnek"><span class="belge-adi"><b>${ad}</b>${n ? ikiTus(`b:${tur}`, ad) : ''}</span><span class="soluk">${n ? `${n} sayfa, ${gunAy(r.gun)}` : ALT[tur] || 'Yüklenmedi'}</span></span>${tur === 'teslim' && !n ? '<button type="button" class="btn kucuk" data-teslim>Hazırla</button>' : ''}<button type="button" class="btn kucuk ${n || tur === 'teslim' ? 'ikincil' : ''}" data-belge="${tur}">${n ? 'Aç' : 'Yükle'}</button></div>`; }).join('')}</div></section>`;
+export const belgeBagla = (s, yenile, kok = document) => {
+  $$('[data-belge]', kok).forEach((b) => (b.onclick = () => pencere(s, b.dataset.belge, yenile)));
+  $$('[data-teslim]', kok).forEach((b) => (b.onclick = async () => (await import('./yazi.js')).teslimPenceresi(s)));
+  ikiTusBagla(kok, (k) => yukluBelge(s, k.slice(2)), 'b:');
+};
 
 // ------------------------------------------------------------------ dosyadan sayfa: fotoğraf küçülür, konum bilgisi silinir; PDF'in sayfaları resme çevrilir
 const jpeg = (c) => new Promise((ok) => c.toBlob((b) => ok({ blob: b, en: c.width, boy: c.height }), 'image/jpeg', 0.8));
@@ -55,21 +61,26 @@ async function pdfSayfalari(dosya) {
 }
 const pdfMi = (d) => d.type === 'application/pdf' || /\.pdf$/i.test(d.name || '');
 
-// Sayfalar tek PDF olur: her biri bir A4'e sığar
-async function pdfYap(s, tur, sayfalar) {
-  const { Pdf, A4 } = await import('./pdf.js'), p = new Pdf({ baslik: `${BELGE[tur]}, ${s.ad}` }), t = new Date(), iki = (n) => String(n).padStart(2, '0');
-  sayfalar.forEach((x, i) => { const o = Math.min(A4.en / x.en, A4.boy / x.boy); p.sayfa(); p.resimEkle(`s${i}`, x); p.resimCiz(`s${i}`, (A4.en - x.en * o) / 2, (A4.boy - x.boy * o) / 2, x.en * o, x.boy * o); });
-  return new File([p.blob()], `${dosyaMetni(BELGE[tur])}_${dosyaMetni(s.ad)}_${bugun()}_${iki(t.getHours())}${iki(t.getMinutes())}.pdf`, { type: 'application/pdf' });
+// Saklanan sayfa: { u, en, boy, veri, oge }; veri PDF'e, oge kâğıda ve ekrana gider
+async function sayfaAc(x, blob) { const oge = new Image(); oge.src = URL.createObjectURL(blob); const [veri] = await Promise.all([blob.arrayBuffer(), oge.decode()]); return { u: oge.src, en: x.en, boy: x.boy, veri: new Uint8Array(veri), oge }; }
+// Sayfalar tek belge olur: her biri bir A4'e sığar
+const sayfaBelgesi = (s, tur, l) => ({ ad: BELGE[tur], baslik: `${BELGE[tur]}, ${s.ad}`, dosya: `${dosyaMetni(BELGE[tur])}_${dosyaMetni(s.ad)}`, resimler: Object.fromEntries(l.map((x, i) => [`s${i}`, x])),
+  ciz: (p) => l.forEach((x, i) => { const o = Math.min(595.28 / x.en, 841.89 / x.boy); p.sayfa(); p.resimCiz(`s${i}`, (595.28 - x.en * o) / 2, (841.89 - x.boy * o) / 2, x.en * o, x.boy * o); }) });
+// Adının yanındaki tuşa basılınca: sayfalar depodan iner
+async function yukluBelge(s, tur) {
+  const l = await Promise.all(belgeKaydi(s.id, tur).sayfalar.map(async (x) => { const y = await sb.storage.from(DEPO).download(x.yol); if (y.error) throw y.error; return sayfaAc(x, y.data); }));
+  return sayfaBelgesi(s, tur, l);
 }
 
 // ------------------------------------------------------------------ belge penceresi
 function pencere(s, tur, yenile) {
-  let r = belgeKaydi(s.id, tur), dosya = null, degisti = false, acik = true, hazir = false, yazma = Promise.resolve();
-  const icerik_ = new Map(), yok = new Set(); // yol -> { u, en, boy, veri }; yok: kaydı duran ama dosyası depoda olmayan sayfalar
+  const VER = ['#b-yazdir', '#b-paylas', '#b-indir'];
+  let r = belgeKaydi(s.id, tur), belge = null, degisti = false, acik = true, hazir = false, yazma = Promise.resolve();
+  const icerik_ = new Map(), yok = new Set(); // yol -> sayfaAc sonucu; yok: kaydı duran ama dosyası depoda olmayan sayfalar
   const kapat = modal(`<h2>${BELGE[tur]}</h2><p class="soluk" style="margin:0">${esc(s.ad)}. Sayfalar burada yalnız saklanır.</p><div class="belge-sayfalar" id="b-sayfa"></div><p class="soluk" id="b-durum" role="status" style="margin:8px 0 0"></p>
     <div class="dugmeler" style="margin-top:8px">${telefon() ? `<button type="button" class="btn" id="b-cek" disabled>${ikon('foto', 18)}<span>Fotoğraf çek</span></button>` : ''}<button type="button" class="btn ${telefon() ? 'ikincil' : ''}" id="b-sec" disabled>${ikon('resim', 18)}Fotoğraf ya da PDF seç</button></div>
     <input type="file" id="b-kamera" accept="image/*" capture="environment" hidden><input type="file" id="b-dosya" accept="image/*,application/pdf" multiple hidden>
-    <div class="dugmeler">${telefon() && navigator.share ? `<button type="button" class="btn ikincil" id="b-paylas" disabled>${ikon('gonder', 17)}Paylaş</button>` : ''}<button type="button" class="btn ikincil" id="b-indir" disabled>${ikon('indir', 17)}PDF indir</button><button type="button" class="btn ikincil" id="b-kapat" data-kapat>Kapat</button></div>`, (m) => {
+    <div class="dugmeler"><button type="button" class="btn ikincil" id="b-yazdir" disabled>${ikon('yazici', 17)}Yazdır</button><button type="button" class="btn ikincil" id="b-paylas" disabled>${ikon('paylas', 17)}Paylaş</button><button type="button" class="btn ikincil simge" id="b-indir" aria-label="PDF indir" title="PDF indir" disabled>${ikon('indir', 17)}</button><button type="button" class="btn ikincil" id="b-kapat" data-kapat>Kapat</button></div>`, (m) => {
     const yaz = (t) => { $('#b-durum', m).textContent = t; };
     // Kayıtlar sırayla gider: hızlı dokunuşlarda eski liste yeninin üstüne yazılmasın
     const kaydet = () => { degisti = true; return (yazma = yazma.catch(() => {}).then(() => (r.sayfalar.length ? kayitYaz('belge:', { ...r, _k: `belge:${s.id}:${tur}` }) : kayitSil(`belge:${s.id}:${tur}`)))); };
@@ -77,26 +88,19 @@ function pencere(s, tur, yenile) {
       const l = r.sayfalar;
       $('#b-sayfa', m).innerHTML = l.map((x, i) => { const y = icerik_.get(x.yol); return `<figure><button type="button" class="resim" data-buyut aria-label="${i + 1}. sayfayı büyüt">${y ? `<img src="${y.u}" alt="${BELGE[tur]}, ${i + 1}. sayfa">` : `<span class="soluk">${yok.has(x.yol) ? 'Dosyası yok' : 'Açılıyor…'}</span>`}</button><figcaption><b>${i + 1}</b><span class="esnek"></span>${i ? `<button type="button" class="kaldir" data-one="${i}" ${hazir ? '' : 'disabled'} aria-label="${i + 1}. sayfayı öne al">${ikon('geri', 15)}</button>` : ''}<button type="button" class="kaldir" data-sil="${i}" ${hazir ? '' : 'disabled'} aria-label="${i + 1}. sayfayı sil">${ikon('cop', 15)}</button></figcaption></figure>`; }).join('');
       $$('[data-buyut]', m).forEach((b) => (b.onclick = () => { const f = b.closest('figure'), a = f.classList.toggle('buyuk'); if (a) f.scrollIntoView({ block: 'nearest' }); }));
-      $$('[data-one]', m).forEach((b) => (b.onclick = async () => { const i = Number(b.dataset.one); [l[i - 1], l[i]] = [l[i], l[i - 1]]; ciz(); await kaydet(); pdfHazirla(); }));
+      $$('[data-one]', m).forEach((b) => (b.onclick = async () => { const i = Number(b.dataset.one); [l[i - 1], l[i]] = [l[i], l[i - 1]]; ciz(); await kaydet(); belgeHazirla(); }));
       $$('[data-sil]', m).forEach((b) => (b.onclick = async () => {
         const x = l[b.dataset.sil];
         if (!confirm(`${Number(b.dataset.sil) + 1}. sayfa silinsin mi? Dosyası da silinir, geri alınamaz.`)) return;
         b.disabled = true;
         try { await dosyaSil([x.yol]); } catch { b.disabled = false; return; } // dosya silinmediyse sayfa listede kalır; hata gösterildi
-        l.splice(l.indexOf(x), 1); ciz(); await kaydet(); pdfHazirla();
+        l.splice(l.indexOf(x), 1); ciz(); await kaydet(); belgeHazirla();
       }));
       const cek = $('#b-cek span', m); if (cek) cek.textContent = l.length ? 'Sonraki sayfayı çek' : 'Fotoğraf çek';
     };
-    // PDF önceden hazırlanır: paylaşma menüsü ancak dokunur dokunmaz açılabiliyor
-    const pdfHazirla = async () => {
-      dosya = null; ['#b-paylas', '#b-indir'].forEach((x) => { if ($(x, m)) $(x, m).disabled = true; });
-      const l = r.sayfalar.map((x) => icerik_.get(x.yol));
-      if (!l.length || l.some((x) => !x)) return;
-      const d = await pdfYap(s, tur, l);
-      if (!acik) return;
-      dosya = d; ['#b-paylas', '#b-indir'].forEach((x) => { if ($(x, m)) $(x, m).disabled = false; });
-    };
-    const al = async (x, blob) => icerik_.set(x.yol, { u: URL.createObjectURL(blob), en: x.en, boy: x.boy, veri: new Uint8Array(await blob.arrayBuffer()) });
+    // Bütün sayfalar inince verilebilir
+    const belgeHazirla = () => { const l = r.sayfalar.map((x) => icerik_.get(x.yol)); belge = l.length && l.every(Boolean) ? sayfaBelgesi(s, tur, l) : null; VER.forEach((x) => ($(x, m).disabled = !belge)); };
+    const al = async (x, blob) => icerik_.set(x.yol, await sayfaAc(x, blob));
     const yukle = async (dosyalar) => {
       const dugme = $$('#b-cek, #b-sec', m); dugme.forEach((b) => (b.disabled = true));
       let n = 0;
@@ -115,13 +119,12 @@ function pencere(s, tur, yenile) {
         }
         yaz(n ? `${n} sayfa saklandı.` : '');
       } catch (e) { console.error(e); yaz('Yarıda kaldı. İnterneti kontrol edip kalanları yeniden seç.'); } finally { dugme.forEach((b) => (b.disabled = false)); }
-      pdfHazirla();
+      belgeHazirla();
     };
     $('#b-cek', m)?.addEventListener('click', () => $('#b-kamera', m).click());
     $('#b-sec', m).onclick = () => $('#b-dosya', m).click();
     $('#b-kamera', m).onchange = $('#b-dosya', m).onchange = (e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) yukle(l); };
-    $('#b-paylas', m)?.addEventListener('click', async () => { try { await navigator.share({ files: [dosya] }); } catch (e) { if (e.name !== 'AbortError') indir(dosya); } });
-    $('#b-indir', m).onclick = () => { indir(dosya); bildir('PDF indi'); };
+    [yazdir, paylas, pdfIndir].forEach((is, i) => ($(VER[i], m).onclick = () => is(belge)));
     ciz();
     (async () => {
       // Kayıt yeniden okunur, düğmeler ondan sonra açılır: öbür cihazda eklenen ya da silinen sayfa eski listeyle ezilmesin
@@ -132,7 +135,7 @@ function pencere(s, tur, yenile) {
       if (!acik) return;
       const eksik = r.sayfalar.filter((x) => !icerik_.has(x.yol)), n = eksik.filter((x) => yok.has(x.yol)).length;
       ciz(); if (eksik.length) yaz(n ? `${n} sayfanın dosyası depoda yok. Silip yeniden yükle.` : 'Bazı sayfalar açılamadı. İnterneti kontrol et.');
-      pdfHazirla();
+      belgeHazirla();
     })();
   }, 'genis');
   // Pencere nasıl kapanırsa kapansın sayfa tazelensin

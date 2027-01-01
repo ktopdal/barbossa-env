@@ -3,7 +3,7 @@
 import { adetFmt, dosyaMetni } from './ortak.js';
 import { V, sipAd, gunAy, tTarih, tedAd, tedAnahtar } from './veri.js';
 import { xlsx, BICIM } from './excel.js';
-import { Pdf, A4 } from './pdf.js';
+import { belgeKur, pdfDosyasi, sayfaSayisi } from './cikti.js';
 
 const KOLON = ['No', 'Tedarikçi', 'Ürün', 'Ölçü, marka, kod', 'Miktar', 'Birim'];
 export const siparisTeknesi = (a) => (a.tekne ? sipAd(a.tekne) : 'Genel') + (V.deneme ? ' (DENEME, alım yapılmayacak)' : '');
@@ -56,14 +56,15 @@ export function siparisCsv(a) {
   return dosya(a, 'csv', new Blob(['\uFEFF' + l.map((r) => r.map(h).join(';')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
 }
 
-export async function siparisPdf(a) {
-  let resim = null;
-  try { const r = await fetch('icons/logo-siparis.jpg'); if (r.ok) resim = { en: 270, boy: 477, veri: new Uint8Array(await r.arrayBuffer()) }; } catch { /* logosuz da olur */ }
-  const p = new Pdf({ baslik: `Satın alma talebi ${a.kod}, ${siparisTeknesi(a)}`, resim }), l = duz(a);
-  const K = 40, EN = A4.en - 2 * K, ALT = A4.boy - 46, CIZGI = '#B9C6D0', LAC = '#0E2A3C', SOLUK = '#536371';
+export const siparisBelgesi = (a) => ({ ad: 'Satın alma talebi', baslik: `Satın alma talebi ${a.kod}, ${siparisTeknesi(a)}`, dosya: `Satin_alma_${a.kod}_${dosyaMetni(siparisTeknesi(a))}`, logo: true, ciz: (p) => talepCiz(p, a, sayfaSayisi((q) => talepCiz(q, a, 0))) });
+export async function siparisPdf(a) { await belgeKur(); return pdfDosyasi(siparisBelgesi(a)); }
+function talepCiz(p, a, toplam) {
+  const A4 = { en: 595.28, boy: 841.89 }, l = duz(a), K = 40, EN = A4.en - 2 * K, ALT = A4.boy - 46, CIZGI = '#B9C6D0', LAC = '#0E2A3C', SOLUK = '#536371';
   const gen = [28, 90, 176, 127, 48, EN - 469], sagda = [true, false, false, false, true, false];
-  p.sayfa();
-  if (resim) p.resimKoy(A4.en - K - 38, 34, 38, 38 * 477 / 270);
+  let no = 0;
+  const sayfa = () => { p.sayfa(); p.yaz(K, A4.boy - 24, `Barbossa, satın alma talebi ${a.kod}`, 9, { r: SOLUK }); p.yaz(A4.en - K, A4.boy - 24, `${++no} / ${toplam}`, 9, { r: SOLUK, sag: true }); };
+  sayfa();
+  if (p.resimler.logo) p.resimCiz('logo', A4.en - K - 38, 34, 38, 38 * 477 / 270);
   p.yaz(K, 58, `Satın alma talebi ${a.kod}`, 20, { kalin: true, r: LAC });
   p.yaz(K, 79, siparisTeknesi(a), 13, { kalin: true });
   p.yaz(K, 96, `${gunAy(a.tarih, true)}, ${l.length} ürün`, 11, { r: SOLUK });
@@ -77,7 +78,7 @@ export async function siparisPdf(a) {
   }
   const satir = (hucre, { bas = false } = {}) => {
     const boy = 10, m = hucre.map((h, i) => p.satirlar(h, gen[i] - 12, boy, bas)), b = Math.max(...m.map((x) => x.length)) * 13 + 8;
-    if (!bas && y + b > ALT) { p.sayfa(); y = 40; satir(KOLON, { bas: true }); }
+    if (!bas && y + b > ALT) { sayfa(); y = 40; satir(KOLON, { bas: true }); }
     if (bas) p.dolgu(K, y, EN, b, LAC);
     let x = K;
     hucre.forEach((_, i) => {
@@ -89,6 +90,4 @@ export async function siparisPdf(a) {
   };
   satir(KOLON, { bas: true });
   l.forEach((m) => satir([m.no, m.tedarikci, m.urun, m.olcu, adetFmt(m.miktar), m.birim]));
-  p.sayfalar.forEach((s, i) => { p.s = s; p.yaz(K, A4.boy - 24, `Barbossa, satın alma talebi ${a.kod}`, 9, { r: SOLUK }); p.yaz(A4.en - K, A4.boy - 24, `${i + 1} / ${p.sayfalar.length}`, 9, { r: SOLUK, sag: true }); });
-  return dosya(a, 'pdf', p.blob());
 }

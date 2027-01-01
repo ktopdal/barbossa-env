@@ -16,6 +16,7 @@ import { gorGecmis } from './gecmis.js';
 import { gorHatirlatma, hatirlatmaFormu, gunlukHatirlatma, aktifSayi, kuyrukYaz } from './hatirlatma.js';
 import { gorOzet } from './ozet.js';
 import { gorSecim } from './secim.js';
+import { gorBelgelerim } from './belgelerim.js';
 import { gorUstaAna, gorTalepAc, gorTalepler, gorTalep, gorTalepSatinalma } from './talep.js';
 import { gorAyarlar, gorYonetim } from './yonetim.js';
 import { gorKanal, kanalAdi } from './kanal.js';
@@ -81,7 +82,7 @@ async function cikis(mesaj) {
 }
 
 // ------------------------------------------------------------------
-// Menü: bilgisayarda hep solda, telefonda soldan açılır; altta dört ana bölüm ve hızlı ekleme
+// Menü: bilgisayarda hep solda, telefonda soldan açılır; altta beş ana bölüm, en sağda hızlı ekleme
 // ------------------------------------------------------------------
 const acikAlim = () => V.alim.filter((a) => !a.bitti && !a.taslak).length;
 const MENU = [
@@ -92,6 +93,7 @@ const MENU = [
     ['Müşteriler', '#/musteriler', /^#\/(musteri|ozet)/, 'musteri'],
     ['Finans', '#/nakit', /^#\/nakit/, 'finans'],
     ['Personel', '#/personel', /^#\/personel/, 'personel', () => V.personel.filter((p) => !p.ayrildi).length],
+    ['Belgelerim', '#/belgelerim', /^#\/belgelerim/, 'dosya'],
   ]],
   ['ÜRETİM VE TEDARİK', [
     ['Üretim takibi', '#/uretim', /^#\/uretim/, 'uretim'],
@@ -116,8 +118,8 @@ const menuDiger = () => [['', [
 const menu = () => (yonetici() ? MENU : menuDiger());
 const duzMenu = () => [...menu().flatMap(([, l]) => l), ...(yonetici() ? DIGER : [])];
 const aramaMenusu = () => [...MENU.flatMap(([, l]) => l), ...DIGER.map(([ad, h, d, ik, guncel]) => [V.h ? guncel() : ad, h, d, ik])];
-// Telefonda alt çubuk: [menüdeki adı, kısa adı]
-const ALT = [['Ana panel', 'Panel'], ['Siparişler', 'Siparişler'], ['Satın alma', 'Satın alma'], ['Finans', 'Finans']];
+// Telefonda alt çubuk: [menüdeki adı, kısa adı]. Teklif: sayfası yapılana kadar yalnız düğme
+const ALT = [['Ana panel', 'Panel'], ['Siparişler', 'Siparişler'], [null, 'Teklif', 'teklif'], ['Satın alma', 'Satın alma'], ['Finans', 'Finans']];
 
 function menuKur() {
   const acik = !!D.ben, yon = yonetici();
@@ -133,10 +135,11 @@ function menuKur() {
     <div class="alt-menu" id="diger-liste" hidden>${DIGER.map(([ad, h, , ik]) => `<a class="md" href="${h}">${ikon(ik, 18)}<span>${ad}</span></a>`).join('')}</div>` : ''}
     <div class="bosluk"></div><div class="kim">${esc(D.ben.ad_soyad || D.ben.kullanici_adi)}${yon ? '' : ' · ' + ROL_ADI[D.ben.rol]}</div>`;
   const duz = menu().flatMap(([, l]) => l);
-  const alt = yon ? ALT.map(([a, k]) => { const m = duz.find((x) => x[0] === a); return [k, m[1], m[3]]; }) : duz.slice(0, 4).map((m) => [m[0], m[1], m[3]]);
-  const dugme = ([ad, h, ik]) => `<a href="${h}">${ikon(ik, 22)}<span>${ad}</span></a>`;
-  $('#alt').innerHTML = yon ? `${alt.slice(0, 2).map(dugme).join('')}<button type="button" class="hizli" id="hizli" aria-label="Hızlı ekle"><i>${ikon('arti', 24)}</i></button>${alt.slice(2).map(dugme).join('')}` : alt.map(dugme).join('');
+  const alt = yon ? ALT.map(([a, k, ik]) => { const m = a && duz.find((x) => x[0] === a); return [k, m?.[1], ik || m[3]]; }) : duz.slice(0, 4).map((m) => [m[0], m[1], m[3]]);
+  const dugme = ([ad, h, ik]) => (h ? `<a href="${h}">${ikon(ik, 19)}<span>${ad}</span></a>` : `<button type="button" data-yakinda="${ad}">${ikon(ik, 19)}<span>${ad}</span></button>`);
+  $('#alt').innerHTML = `${alt.map(dugme).join('')}${yon ? `<button type="button" class="hizli" id="hizli" aria-label="Hızlı ekle">${ikon('arti', 24)}</button>` : ''}`;
   $('#hizli')?.addEventListener('click', hizliEkle);
+  $$('#alt [data-yakinda]').forEach((b) => (b.onclick = () => bildir(`${b.dataset.yakinda} sayfası daha hazırlanmadı`)));
   $('#diger-ac')?.addEventListener('click', () => digerAc($('#diger-liste').hidden));
   menuIsaretle(); menuSay();
 }
@@ -233,6 +236,7 @@ const ROTALAR = [
   [/^#\/ozet(?:\/(\d+))?$/, gorOzet, Y],
   [/^#\/secim\/(\d+)(?:\/(opsiyon))?$/, gorSecim, Y],
   [/^#\/personel(?:\/([^/]+))?$/, gorPersonel, Y],
+  [/^#\/belgelerim$/, gorBelgelerim, Y],
   [/^#\/uretim$/, gorUretim, Y],
   [/^#\/satinalma(?:\?(.*))?$/, (q) => (yonetici() ? gorSatinalma('yeni', q) : gorTalepSatinalma()), { yetki: yetkili }],
   [/^#\/satinalma\/(talepler|odenecek|hortum)$/, gorSatinalma, Y],

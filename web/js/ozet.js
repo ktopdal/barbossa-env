@@ -8,6 +8,7 @@ import { telRakam } from './tedarikci.js';
 import { gunluksuz } from './gunluk.js';
 import { GORUNUM, tekneResmi, numuneResmi, jpeg, kapakYap } from './gorsel.js';
 import { girildi } from './kisisel.js';
+import { yazdir } from './cikti.js';
 import { opsiyonlar } from './opsiyon.js';
 import { bilgiler, bilgiDurumu, bilgilendirmeler, bilgiYazisi, bilgiAraligi, ozetVerisi, gorunumPayla, ilkSayfaGorunumleri, butunGorunumler } from './bilgi.js';
 
@@ -134,7 +135,7 @@ async function hazirla(id) {
   const ustYazi = () => `<a href="#/tekne/${s.id}">${esc(s.ad)}</a>. ${bilgiYazisi(bilgiDurumu(s))}.${diger.length ? ` Diğer teknesi: ${diger.map((x) => `<a href="#/ozet/${x.id}">${esc(x.ad)}</a>`).join(', ')}` : ''}`;
   const yenile = () => hazirla(id), tel = kim.kayit?.tel && telRakam(kim.kayit.tel), diger = kim.siparisler.filter((x) => x.id !== s.id), telefonda = dokunmatik() && !!navigator.share;
   baslik('Müşteri özeti', { alt: ustYazi(),
-    eylem: `${tel ? `<a class="btn ikincil yalniz-genis" href="https://wa.me/${tel}" target="_blank" rel="noopener">${ikon('mesaj', 17)}WhatsApp</a>` : ''}<button type="button" class="btn yalniz-genis" data-indir>${ikon('indir', 17)}PDF indir</button>` });
+    eylem: `${tel ? `<a class="btn ikincil yalniz-genis" href="https://wa.me/${tel}" target="_blank" rel="noopener">${ikon('mesaj', 17)}WhatsApp</a>` : ''}<button type="button" class="btn ikincil yalniz-genis" data-yazdir>${ikon('yazici', 17)}Yazdır</button><button type="button" class="btn yalniz-genis" data-indir>${ikon('indir', 17)}PDF indir</button>` });
   const t0 = tekneOzeti(s), girilmemis = !t0.girildi || !t0.asamalar.some((m) => m.hazir != null);
   icerik.innerHTML = `<div class="ozet"><div class="ozet-sol"><div id="oz-uyari"></div>
       <details class="kart oz-durum" ${girilmemis ? 'open' : ''}><summary><h2>1. Teknede son durum</h2><span class="soluk" id="oz-durum-yazi"></span>${ikon('asagi', 15)}</summary><div id="oz-durum"></div></details>
@@ -146,7 +147,7 @@ async function hazirla(id) {
       <section class="kart"><div class="satir"><span class="esnek"><b>${esc(kim.ad)}</b><span class="soluk" style="display:block">Belgede adı böyle yazar. ${kim.kayit?.tel ? esc(kim.kayit.tel) : 'Telefonu yazılı değil.'}</span></span><button type="button" class="btn ikincil kucuk" id="oz-kisi">${kim.kayit ? 'Düzenle' : 'Bilgilerini yaz'}</button></div></section>
       <div id="oz-gitti"></div><div id="oz-eski" class="yalniz-genis"></div></div>
     <div class="ozet-sag"><button type="button" class="ozet-kagit" id="oz-kagit" aria-label="Önizlemeyi büyüt"></button><div class="soluk" id="oz-alt" style="text-align:center;margin-top:6px"></div></div><div class="dar-liste" id="oz-eski-dar"></div></div>
-    <div class="ozet-bar">${telefonda ? `<button type="button" class="btn" data-paylas>${ikon('gonder', 18)}Müşteriye gönder</button>` : ''}<button type="button" class="btn ${telefonda ? 'ikincil' : ''}" data-indir>${ikon('indir', 18)}${telefonda ? 'İndir' : 'PDF indir'}</button></div>`;
+    <div class="ozet-bar">${telefonda ? `<button type="button" class="btn" data-paylas>${ikon('gonder', 18)}Müşteriye gönder</button>` : ''}<button type="button" class="btn ${telefonda ? 'ikincil' : ''}" data-indir>${ikon('indir', 18)}${telefonda ? 'İndir' : 'PDF indir'}</button><button type="button" class="btn ikincil" data-yazdir aria-label="Yazdır" title="Yazdır">${ikon('yazici', 19)}</button></div>`;
 
   let son = null, bekler = 0;
   const veri = () => { const x = ozetVerisi(s, { not: S.not }), k = x.v.kisi; if (k) Object.assign(k, gorunumPayla(s.model, fotolar().filter((f) => f.hazir?.startsWith(KS)).map((f) => f.hazir.slice(KS.length)), !!x.v.ops)); return x; };
@@ -234,7 +235,7 @@ async function hazirla(id) {
   onizle();
   // Seçilen renklerdeki fotoğraflar arkadan hazırlanır; bitmeden gönderilirse mektup eksik giderdi
   if (veri().v.kisi) {
-    const d = $$('[data-paylas], [data-indir]'); d.forEach((b) => (b.disabled = true)); $('#oz-alt').textContent = 'Seçilen renklerde fotoğraflar hazırlanıyor…';
+    const d = $$('[data-paylas], [data-indir], [data-yazdir]'); d.forEach((b) => (b.disabled = true)); $('#oz-alt').textContent = 'Seçilen renklerde fotoğraflar hazırlanıyor…';
     const v0 = veri().v; v0.kisi.f = butunGorunumler(s.model); v0.kisi.e = [];
     kisiResimleri(v0).then((x) => { if (!gecerli()) return; ek = x.r; kendi = kendisi(); fotoCiz(); onizle(); if (x.eksik) bildir('Bazı fotoğraflar açılamadı; mektupta yer almaz. İnterneti kontrol edip sayfayı yeniden aç.', true); }).finally(() => d.forEach((b) => (b.disabled = false)));
   }
@@ -247,4 +248,5 @@ async function hazirla(id) {
   $('#oz-kagit').onclick = () => $('#oz-kagit').classList.toggle('buyuk');
   $$('[data-paylas]').forEach((b) => (b.onclick = () => ver(true)));
   $$('[data-indir]').forEach((b) => (b.onclick = () => ver(false)));
+  $$('[data-yazdir]').forEach((b) => (b.onclick = () => { const { v } = veri(); return yazdir({ ad: 'Müşteri özeti', dosya: `Barbossa_${dosyaMetni(v.model)}_${dosyaMetni(v.ad)}`, yazilar: B.yazilar, ciz: (p) => ciz(p, v, kapak, fotolar(), ek) }); }));
 }

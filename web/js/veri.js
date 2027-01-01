@@ -115,9 +115,16 @@ export const alinanKur = (h) => (h.yon === 'giris' && h.siparis_id && h.doviz ==
 // Gelen paranın geldiği yol (ödeme şekli). Şirket hesabı, şahsi hesap ve kart bankadan geçer; gerisi diğer yollardan gelir
 export const YOL = { Banka: 'Şirket hesabı', 'Şahsi hesap': 'Şahsi hesap', 'Kredi kartı': 'Kredi kartı', Nakit: 'Elden, nakit', 'Talimat ile': 'Talimat ile', Çek: 'Çek' };
 export const yolGrubu = (h) => (h.yon !== 'giris' || h.kategori === 'İade' ? '' : !h.kanal ? 'yolsuz' : ['Banka', 'Şahsi hesap', 'Kredi kartı'].includes(h.kanal) ? 'banka' : 'diger');
-// Parayı müşteriden başkası gönderdiyse kaydın belge alanında durur: "Virman yazısı alınacak · Firma". Yazı, fatura kesilirken gönderenden alınır
-export const virman = (h) => { const [, durum, ad] = (h.yon === 'giris' && (h.belge || '').match(/^Virman yazısı (alınacak|alındı) · (.+)$/)) || []; return ad ? { ad, alindi: durum === 'alındı' } : null; };
-export const virmanYaz = (ad, alindi) => `Virman yazısı ${alindi ? 'alındı' : 'alınacak'} · ${ad}`;
+// Parayı müşteriden başkası gönderdiyse kaydın belge alanında durur. Şirketse "Virman yazısı alınacak · Firma": yazı, fatura kesilirken ondan alınır.
+// Şahıssa "İade edilecek · Kişi": ondan virman alınmaz, para iade edilir, müşteri kendi hesabından gönderir
+export const virman = (h) => { const [, durum, ad] = (h.yon === 'giris' && (h.belge || '').match(/^(Virman yazısı alınacak|Virman yazısı alındı|İade edilecek) · (.+)$/)) || []; return ad ? (durum === 'İade edilecek' ? { ad, sahis: true } : { ad, alindi: /alındı$/.test(durum) }) : null; };
+export const iadeBekler = (h) => !!virman(h)?.sahis && !tamIade(h);
+// Kişinin yazılarda geçen tam adı ya da unvanı ve türü: nakit_ayarlar 'unvan:<ad>' { ad, unvan, tur: 'sirket' | 'sahis' }. "Ali" ile "Ali Bey" aynı kişidir
+export const kisiOzu = (ad) => sade(ad).replace(/ (bey|hanim)$/, '');
+export const kisiKaydi = (ad) => { try { return JSON.parse(V.ayar[`unvan:${kisiOzu(ad)}`]?.deger || 'null') || {}; } catch { return {}; } };
+const SIRKET = / (ltd|limited|sti|as|a s|san|tic|ticaret|sanayi|sirketi|holding|kooperatifi|metal|insaat|yapi|denizcilik|marin|marine|yat|turizm|otel|gida|tekstil|otomotiv|oto|makina|makine|muhendislik|elektrik|elektronik|enerji|lojistik|nakliyat|tasarim|mobilya|grup|group|gmbh|inc|llc) /;
+export const sirketMi = (ad) => { const t = kisiKaydi(ad).tur; return t ? t === 'sirket' : SIRKET.test(` ${sade(ad)} `); };
+export const virmanYaz = (ad, alindi, sahis) => `${sahis ? 'İade edilecek' : `Virman yazısı ${alindi ? 'alındı' : 'alınacak'}`} · ${ad}`;
 // Bir müşteriden gelenin dökümü: "Şirket hesabı 3.000 € · Talimat ile 10.000 € · Yolu yazılmayan 10.000 €". once: önceden alınan toplam, yolu bilinmez
 export const yolOzeti = (gelenler, once, d) => [...Object.entries(YOL), ['', 'Yolu yazılmayan']].map(([k, ad]) => [ad, (k ? 0 : Number(once) || 0) + topla(gelenler.filter((h) => yolGrubu(h) && (k ? h.kanal === k : !YOL[h.kanal])), harEUR)]).concat([['Geri verilen', topla(gelenler.filter(tahsilatIadesi), harEUR)]]).filter(([, n]) => n > 0.004).map(([ad, n]) => `${ad} ${dv(n, d)}`).join(' · ');
 // Kartla ödenen kasadan çıkmaz, kart borcuna yazılır; ekstre ödenince kasadan çıkar

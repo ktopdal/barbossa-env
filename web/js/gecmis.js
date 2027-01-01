@@ -58,6 +58,7 @@ function anlat(k) {
     const a = String(x.k ?? b.anahtar ?? ''), kart = k.l.map((y) => json((y.s || y.o || {}).deger).ad).filter(Boolean), v = { ad: kart.length > 5 ? `${kart.slice(0, 4).join(', ')} ve ${kart.length - 4} kayıt daha` : kart.join(', ') };
     if (/^tedarikci:/.test(a)) return { ne: `Tedarikçi ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/tedarikciler' };
     if (/^musteri:/.test(a)) return { ne: `Müşteri ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/musteriler' };
+    if (/^teslim:/.test(a)) return { ne: 'Tekne teslim bilgileri', ad: V.siparisler.find((s) => String(s.id) === a.slice(7))?.ad || '', bolum: 'siparis', git: `#/tekne/${a.slice(7)}`, duz: true };
     if (/^unvan:/.test(a)) return { ne: 'Yazılardaki tam unvan', ad: k.l.map((y) => json((y.s || y.o || {}).deger).unvan).filter(Boolean).join(', '), bolum: 'kisi', git: '#/musteriler', duz: true };
     if (/^personel:/.test(a)) return { ne: `Personel kartı ${ne}`, ad: v.ad || '', bolum: 'kisi', git: '#/personel' };
     if (/^duzenli:/.test(a)) return { ne: `Düzenli ödeme ${ne}`, ad: v.ad || '', bolum: 'para', git: '#/nakit/duzenli' };
