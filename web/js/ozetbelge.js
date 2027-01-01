@@ -124,13 +124,13 @@ export function belgeCiz(p, v) {
   // ---------------------------------------------------------------- tekne: parçalar yandan görünüşüyle, aşamalar yol çizgisiyle
   // Parçalar belli bir sırayla yapılmaz (kapaklar gövdeden önce dökülmüş olabilir): sıra numarası ve "sırada" yazmaz
   // Çizim, en uzun parça adı ile durumunun yan yana sığacağı kadar yer bırakır
-  const S = sema(v.model), PARCA_EN = 316, adEn = Math.max(0, ...v.parcalar.map((x) => p.en(x.ad, 9.2, true))) + p.en('Yapılacak', 8.8, true) + 23, CIZ_EN = Math.min(190, PARCA_EN - 9 - adEn), ck = CIZ_EN / (S.en[1] - S.en[0]);
+  const S = sema(v.model), PARCA_EN = 316, adEn = Math.max(0, ...v.parcalar.map((x) => p.en(x.ad, 9.2, true))) + p.en('Başlanmadı', 8.8, true) + 23, CIZ_EN = Math.min(190, PARCA_EN - 9 - adEn), ck = CIZ_EN / (S.en[1] - S.en[0]);
   const parcaSira = [...v.parcalar].sort((a, b) => sirasi(a.ad) - sirasi(b.ad)), katman = (ad) => S.katman[SIRA.find((x) => esit(x, ad))];
   const boyu = (x) => { const l = katman(x.ad); return Math.max(surer(x) && x.bit ? 21 : 14.5, l ? (l.alt - l.ust) * ck + 5 : 0); };
   const parcaBoy = parcaSira.reduce((t, x) => t + boyu(x), 0), asamaBoy = v.asamalar.length * 16.6;
   const tekne = !toplam ? null : { b: (s) => 23 + Math.max(parcaBoy, asamaBoy) * s, ciz: (y, s) => {
     const f = 8.7 * Math.min(1.06, Math.max(0.94, s)), t0 = y + 23, boy = Math.max(parcaBoy, asamaBoy) * s, ikili = v.parcalar.length && v.asamalar.length;
-    const durum = (x, yy, h, sag = false) => yaz(x, yy, Number(h) >= 1 ? 'Hazır' : Number(h) > 0 ? 'Yapılıyor' : 'Yapılacak', f - 0.4, { kalin: Number(h) > 0, r: Number(h) >= 1 ? LAC : Number(h) > 0 ? ALTIN_YAZI : SOLUK, sag });
+    const durum = (x, yy, h, sag = false) => yaz(x, yy, Number(h) >= 1 ? 'Hazır' : Number(h) > 0 ? 'Yapılıyor' : 'Başlanmadı', f - 0.4, { kalin: Number(h) > 0, r: Number(h) >= 1 ? LAC : Number(h) > 0 ? ALTIN_YAZI : SOLUK, sag });
     const durumDairesi = (x, yy, d) => {
       p.daire(x, yy, 4.4, { dolgu: d >= 1 ? LAC : BEYAZ, cizgi: d >= 1 ? LAC : d > 0 ? ALTIN : '#B4BECA', kalinlik: d > 0 ? 1.8 : 1 });
       if (d >= 1) p.yol('M-2 0.1L-0.5 1.7L2.2 -1.6', { x, y: yy, cizgi: BEYAZ, kalinlik: 1.1 }); else if (d > 0) p.daire(x, yy, 1.7, { dolgu: ALTIN });
@@ -161,7 +161,7 @@ export function belgeCiz(p, v) {
         const m = t0 + h * (i + 0.5), d = Number(a.h) || 0, sonra = v.asamalar[i + 1], cx = x + 5;
         if (sonra) p.cizgi(cx, m, cx, m + h, d >= 1 ? LAC : CIZ, 1.6);
         durumDairesi(cx, m, d);
-        const s2 = d >= 1 ? (a.gun ? tTarih(a.gun).slice(0, 5) : 'Bitti') : d > 0 ? (a.bit ? `Tahmini ${tTarih(a.bit).slice(0, 5)}` : 'Yapılıyor') : 'Yapılacak', gen = en - 15 - p.en(s2, f - 0.4, d > 0) - 6;
+        const s2 = d >= 1 ? (a.gun ? tTarih(a.gun).slice(0, 5) : 'Bitti') : d > 0 ? (a.bit ? `Tahmini ${tTarih(a.bit).slice(0, 5)}` : 'Yapılıyor') : 'Başlanmadı', gen = en - 15 - p.en(s2, f - 0.4, d > 0) - 6;
         yaz(x + 15, m + 3, a.ad, p.sigan(a.ad, f, gen, d > 0), { kalin: d > 0, r: d > 0 ? YAZI : YAZI }); yaz(x + en, m + 3, s2, f - 0.4, { kalin: d > 0, r: d >= 1 ? LAC : d > 0 ? ALTIN_YAZI : SOLUK, sag: true });
       });
     }
