@@ -10,6 +10,7 @@ import { GORUNUM } from './gorsel.js';
 const LAC = '#0E2340', ALTIN = '#C9A46A', ALTIN_YAZI = '#866428', ACIK_ALTIN = '#E9D3A8', KUM = '#F6F1E8', CIZ = '#DED5C6', YAZI = '#14243A', SOLUK = '#5A6776', UYARI = '#A03A17', BEYAZ = '#FFFFFF';
 const K = 34, EN = A4.en - 2 * K, ALT = 25;
 const gun = (iso) => `${Number(iso.slice(8))} ${AYLAR[Number(iso.slice(5, 7)) - 1]}`, gunYil = (iso) => `${gun(iso)} ${iso.slice(0, 4)}`;
+const mektupGunu = (iso) => `${AYLAR[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8))}, ${iso.slice(0, 4)}`; // başlıktaki yazılış: Aralık 30, 2026
 const farkGun = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const surer = (x) => Number(x.h) > 0 && Number(x.h) < 1;
 const adim = (l) => l.filter((x) => Number(x.h) >= 1).length;
@@ -44,8 +45,9 @@ export function belgeCiz(p, v) {
     const iki = p.en(v.ad, 13.5, true) > w && p.satirlar(v.ad, w, 10.4, true), adlar = iki ? iki.slice(0, 2) : [v.ad];
     adlar.forEach((m, i) => yaz(x, (iki ? 60 : 65) + e + i * 12, iki && i && iki.length > 2 ? m.replace(/\s*\S*$/, '…') : m, iki ? 10.4 : 13.5, { kalin: true, r: BEYAZ }));
     if (v.motor) yaz(x, (iki ? 84 : 79) + e, v.motor, p.sigan(v.motor, 9, w), { r: '#C3CEDA' });
-    const no = `${v.no}. bilgilendirme`, y = (iki ? 102 : 100) + e;
-    yaz(x, y, no, 9.4, { kalin: true, r: ACIK_ALTIN }); yaz(x + p.en(no, 9.4, true) + 7, y, gunYil(v.gun), 9.4, { r: ACIK_ALTIN });
+    // Kaçıncı olduğu yazılmaz
+    const ad = 'Bilgilendirme', y = (iki ? 102 : 100) + e;
+    yaz(x, y, ad, 9.4, { kalin: true, r: ACIK_ALTIN }); yaz(x + p.en(`${ad} `, 9.4, true), y, `- ${mektupGunu(v.gun)}`, 9.4, { r: ACIK_ALTIN });
   };
 
   // ---------------------------------------------------------------- sayılar
@@ -120,20 +122,26 @@ export function belgeCiz(p, v) {
   } };
 
   // ---------------------------------------------------------------- tekne: parçalar yandan görünüşüyle, aşamalar yol çizgisiyle
-  const S = sema(v.model), PARCA_EN = 316, CIZ_EN = 190, ck = CIZ_EN / (S.en[1] - S.en[0]);
+  // Parçalar belli bir sırayla yapılmaz (kapaklar gövdeden önce dökülmüş olabilir): sıra numarası ve "sırada" yazmaz
+  // Çizim, en uzun parça adı ile durumunun yan yana sığacağı kadar yer bırakır
+  const S = sema(v.model), PARCA_EN = 316, adEn = Math.max(0, ...v.parcalar.map((x) => p.en(x.ad, 9.2, true))) + p.en('Yapılacak', 8.8, true) + 23, CIZ_EN = Math.min(190, PARCA_EN - 9 - adEn), ck = CIZ_EN / (S.en[1] - S.en[0]);
   const parcaSira = [...v.parcalar].sort((a, b) => sirasi(a.ad) - sirasi(b.ad)), katman = (ad) => S.katman[SIRA.find((x) => esit(x, ad))];
   const boyu = (x) => { const l = katman(x.ad); return Math.max(surer(x) && x.bit ? 21 : 14.5, l ? (l.alt - l.ust) * ck + 5 : 0); };
   const parcaBoy = parcaSira.reduce((t, x) => t + boyu(x), 0), asamaBoy = v.asamalar.length * 16.6;
   const tekne = !toplam ? null : { b: (s) => 23 + Math.max(parcaBoy, asamaBoy) * s, ciz: (y, s) => {
     const f = 8.7 * Math.min(1.06, Math.max(0.94, s)), t0 = y + 23, boy = Math.max(parcaBoy, asamaBoy) * s, ikili = v.parcalar.length && v.asamalar.length;
-    const durum = (x, yy, h, sag = false) => yaz(x, yy, Number(h) >= 1 ? 'Hazır' : Number(h) > 0 ? 'Yapılıyor' : 'Sırada', f - 0.4, { kalin: Number(h) > 0, r: Number(h) >= 1 ? LAC : Number(h) > 0 ? ALTIN_YAZI : SOLUK, sag });
+    const durum = (x, yy, h, sag = false) => yaz(x, yy, Number(h) >= 1 ? 'Hazır' : Number(h) > 0 ? 'Yapılıyor' : 'Yapılacak', f - 0.4, { kalin: Number(h) > 0, r: Number(h) >= 1 ? LAC : Number(h) > 0 ? ALTIN_YAZI : SOLUK, sag });
+    const durumDairesi = (x, yy, d) => {
+      p.daire(x, yy, 4.4, { dolgu: d >= 1 ? LAC : BEYAZ, cizgi: d >= 1 ? LAC : d > 0 ? ALTIN : '#B4BECA', kalinlik: d > 0 ? 1.8 : 1 });
+      if (d >= 1) p.yol('M-2 0.1L-0.5 1.7L2.2 -1.6', { x, y: yy, cizgi: BEYAZ, kalinlik: 1.1 }); else if (d > 0) p.daire(x, yy, 1.7, { dolgu: ALTIN });
+    };
     if (v.parcalar.length) {
       const en = ikili ? PARCA_EN : EN, n = adim(v.parcalar), yp = v.parcalar.filter(surer).length;
       baslik(K, y, en, 'Kabuk parçaları', n === v.parcalar.length ? 'hepsi hazır' : [n ? `${v.parcalar.length} parçanın ${ekSi(n)} hazır` : '', yp ? `${yp} parça yapılıyor` : ''].filter(Boolean).join(', '));
       let t = t0; const kat = boy / parcaBoy, cx = K + en - CIZ_EN;
       parcaSira.forEach((x) => {
-        const h = boyu(x) * kat, m = t + h / 2, l = katman(x.ad), hz = Number(x.h) >= 1, sr = surer(x), iki = sr && x.bit ? 4 * Math.min(1, kat) : 0, no = String(v.parcalar.indexOf(x) + 1), yk = Math.min(1, kat);
-        p.daire(K + 5.6, m, 5.6, { dolgu: hz ? LAC : BEYAZ, cizgi: hz ? LAC : sr ? ALTIN : '#B4BECA', kalinlik: sr ? 1.5 : 0.8 }); yaz(K + 5.6, m + 2.7, no, 7.4, { kalin: true, r: hz ? BEYAZ : SOLUK, orta: true });
+        const h = boyu(x) * kat, m = t + h / 2, l = katman(x.ad), hz = Number(x.h) >= 1, sr = surer(x), iki = sr && x.bit ? 4 * Math.min(1, kat) : 0, yk = Math.min(1, kat);
+        durumDairesi(K + 5, m, Number(x.h));
         yaz(K + 16, m + 3 - iki, x.ad, f, { kalin: hz || sr }); durum(cx - 9, m + 3 - iki, x.h, true);
         if (iki) yaz(K + 16, m + 3 + iki * 1.35, `tahmini bitiş ${gun(x.bit)}`, 7.4, { r: SOLUK });
         if (l) {
@@ -152,9 +160,8 @@ export function belgeCiz(p, v) {
       v.asamalar.forEach((a, i) => {
         const m = t0 + h * (i + 0.5), d = Number(a.h) || 0, sonra = v.asamalar[i + 1], cx = x + 5;
         if (sonra) p.cizgi(cx, m, cx, m + h, d >= 1 ? LAC : CIZ, 1.6);
-        p.daire(cx, m, 4.4, { dolgu: d >= 1 ? LAC : BEYAZ, cizgi: d >= 1 ? LAC : d > 0 ? ALTIN : '#B4BECA', kalinlik: d > 0 ? 1.8 : 1 });
-        if (d >= 1) p.yol('M-2 0.1L-0.5 1.7L2.2 -1.6', { x: cx, y: m, cizgi: BEYAZ, kalinlik: 1.1 }); else if (d > 0) p.daire(cx, m, 1.7, { dolgu: ALTIN });
-        const s2 = d >= 1 ? (a.gun ? tTarih(a.gun).slice(0, 5) : 'Bitti') : d > 0 ? (a.bit ? `Tahmini ${tTarih(a.bit).slice(0, 5)}` : 'Yapılıyor') : 'Sırada', gen = en - 15 - p.en(s2, f - 0.4, d > 0) - 6;
+        durumDairesi(cx, m, d);
+        const s2 = d >= 1 ? (a.gun ? tTarih(a.gun).slice(0, 5) : 'Bitti') : d > 0 ? (a.bit ? `Tahmini ${tTarih(a.bit).slice(0, 5)}` : 'Yapılıyor') : 'Yapılacak', gen = en - 15 - p.en(s2, f - 0.4, d > 0) - 6;
         yaz(x + 15, m + 3, a.ad, p.sigan(a.ad, f, gen, d > 0), { kalin: d > 0, r: d > 0 ? YAZI : YAZI }); yaz(x + en, m + 3, s2, f - 0.4, { kalin: d > 0, r: d >= 1 ? LAC : d > 0 ? ALTIN_YAZI : SOLUK, sag: true });
       });
     }
@@ -231,7 +238,7 @@ function ustSerit(p, v, ad) {
   p.dolgu(0, 0, A4.en, H, LAC); p.dolgu(0, H, A4.en, 2, ALTIN);
   p.yol(LOGO, { x: K, y: 8, k: 40 / 1000, dolgu: BEYAZ, tek: true });
   p.yaz(K + 37, 29, ad, 19, { yazi: 'baslik', r: BEYAZ }); p.yaz(K + 37, 44, `${v.model}, ${v.ad}`, 9.4, { r: '#C3CEDA' });
-  p.yaz(A4.en - K, 44, gunYil(v.gun), 9.4, { r: ACIK_ALTIN, sag: true });
+  p.yaz(A4.en - K, 44, mektupGunu(v.gun), 9.4, { r: ACIK_ALTIN, sag: true });
   return H + 2;
 }
 // Aynı boyda, sayfa enini dolduran fotoğraf sırası; her biri kendi en-boy oranına yakın. boy: istenen, dönen: çizilen boy
