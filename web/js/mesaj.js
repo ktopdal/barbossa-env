@@ -257,7 +257,7 @@ function kayitHtml(g, k, r, ard, paketSonu) {
   else ic = balon('', zamanli(metin));
   const tel = bulunanTel(r, k);
   return `<div class="mj-ms ${biz ? 'biz' : 'o'} ${ard ? 'ard' : ''}" data-kid="${r.id}">${r.hikaye ? `<div class="mj-hikaye"><img src="${r.hikaye}" alt=""><span>Hikâyeye cevap verdi</span></div>` : ''}${alinti(g, r)}${ic}${r.tepki ? `<span class="mj-tepki" title="Müşterinin tepkisi">${esc(r.tepki)}</span>` : ''}
-    ${r.durum === 'gitmedi' ? `<div class="mj-gitmedi">${im('uyari', 15)}<span>Gitmedi. ${esc(r.neden || '')}</span><button type="button" class="metin-btn ic" data-is="yeniden" data-v="${r.id}">Yeniden gönder</button></div>` : ''}
+    ${r.ardi ? `<div class="mj-gitmedi"><span>Bu da gitmedi</span></div>` : r.durum === 'gitmedi' ? `<div class="mj-gitmedi">${im('uyari', 15)}<span>Gitmedi. ${esc(r.neden || '')}</span><button type="button" class="metin-btn ic" data-is="yeniden" data-v="${r.id}">${r.kalan ? 'Hepsini yeniden gönder' : 'Yeniden gönder'}</button></div>` : ''}
     ${tel ? `<div class="mj-telbul"><button type="button" data-is="telKarta" data-v="${esc(tel)}">${im('kisiArti', 15)}Telefonu karta yaz</button>${g.kanal !== 'wa' ? `<button type="button" data-is="wadan" data-v="${esc(tel)}">${rozetK('wa')}WhatsApp’tan yaz</button>` : ''}</div>` : ''}
     ${paketSonu ? `<small class="mj-paketadi">${im('paket', 12)}${esc(r.paket)}</small>` : ''}${r.sablon ? `<small class="mj-paketadi">${im('sablon', 12)}Şablon: ${esc(r.sablon)}</small>` : ''}</div>`;
 }
@@ -478,6 +478,7 @@ dinle((tur, g, r) => {
   if (tur === 'geldi') { if (acik && document.visibilityState === 'visible') okundu(g); else haberVer(g, r); }
   listeCiz();
   if (!S.id && !darEkran()) { gorMesajlar(); return; } // ilk mesaj gelince ortada açılır
+  if (tur === 'paketBitti' && r.hata && !acik) bildir(`${kisi(g).ad}: ${r.ad === 'Mesajlar' ? 'mesajlar' : r.ad} yarıda kaldı`, true);
   if (tur === 'liste' && secilen()) { basCiz(); akisCiz(); yazCiz(); sagCiz(); return; }
   if (tur === 'kart' && secilen()) { basCiz(); akisCiz(); yazCiz(); sagCiz(); return; }
   if (!g || g.id !== S.id) return;
@@ -486,7 +487,7 @@ dinle((tur, g, r) => {
   if (tur === 'gonderildi' || (alttaydi && acik)) enAlta(true);
   else if (tur === 'geldi') { const d = $('#mj-asagi'), n = Number(d.dataset.n || 0) + 1; d.dataset.n = n; d.hidden = false; }
   const d = $('#mj-asagi'); d.innerHTML = `${im('asagi', 18)}${Number(d.dataset.n) ? `<b>${d.dataset.n} yeni</b>` : ''}`;
-  if (tur === 'paketBitti') bildir(r.dur && !r.hata ? `${r.ad} durduruldu, ${r.giden} mesaj gitti` : r.hata ? `${r.ad} yarıda kaldı` : `${r.ad} gönderildi`, !!r.hata);
+  if (tur === 'paketBitti' && !r.hata && (r.dur || r.ad !== 'Mesajlar')) bildir(r.dur ? `${r.ad} durduruldu, ${r.giden} mesaj gitti` : `${r.ad} gönderildi`); // yarıda kalanın nedeni mesajın altında yazar
 });
 // Süre saatleri kendiliğinden işler
 setInterval(() => { if (!$('#mj') || document.visibilityState !== 'visible') return; listeCiz(); if (secilen()) { basCiz(); yazCiz(); } }, 30000);

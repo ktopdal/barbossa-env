@@ -78,6 +78,9 @@ function kayitlariKur(g) {
     if (gitti < o.nolar.length) o.giden = gitti; else delete o.giden;
     if (x.durum && SIRA.indexOf(x.durum) < SIRA.indexOf(o.durum)) o.durum = x.durum;
   }
+  // Birlikte gönderilenlerden biri gitmeyince kalanı da gitmez: nedeni ve düğme ilkinde durur, ötekilerde kısa yazı
+  const ilk = new Map();
+  for (const x of cikti) if (x.durum === 'gitmedi' && x.isNo) { const o = ilk.get(x.isNo); if (o) { x.ardi = true; o.kalan = true; } else ilk.set(x.isNo, x); }
   g.kayitlar = cikti;
   // Birlikte gönderilenlerden hâlâ sırada olan varsa üstte ilerleme çubuğu durur
   const suren = l.findLast((r) => r.is_no && ['sirada', 'gidiyor'].includes(r.durum)), once = g.gonderim;
@@ -219,12 +222,13 @@ export async function gonder(g, liste, paket = '') {
     kayitlar.forEach((r) => { if (!g.satir.has(r.id)) g.satir.set(r.id, r); });
     kayitlariKur(g); haber('kayit', g); bittiMi(g);
   } catch (e) {
-    t.forEach((r) => { if (g.satir.has(r.id)) Object.assign(r, { durum: 'gitmedi', neden: e.message, is_no: null }); });
+    t.forEach((r) => { if (g.satir.has(r.id)) Object.assign(r, { durum: 'gitmedi', neden: e.message }); });
     delete g.biten; kayitlariKur(g); delete g.biten; haber('kayit', g); haber('gitmedi', g, e.message);
   }
 }
 export async function yeniden(g, x) {
-  const l = x.nolar.map((no) => g.satir.get(no)).filter(Boolean), yerel = l.filter((r) => r.id < 0);
+  // Birlikte gönderilip kalanlar da aynı dokunuşla, sırasıyla yeniden gider
+  const l = [...g.satir.values()].filter((r) => x.nolar.includes(r.id) || (x.isNo && r.is_no === x.isNo && r.durum === 'gitmedi')).sort((a, b) => Math.abs(a.id) - Math.abs(b.id)), yerel = l.filter((r) => r.id < 0);
   if (yerel.length) { yerel.forEach((r) => g.satir.delete(r.id)); await gonder(g, yerel.map((r) => { const { gecici: _, ...ek } = r.ek; return { tur: r.tur, metin: r.metin, ek }; }), yerel[0].paket); }
   for (const r of l.filter((y) => y.id > 0)) {
     Object.assign(r, { durum: 'sirada', neden: '', z: new Date().toISOString() }); kayitlariKur(g); haber('gonderildi', g);

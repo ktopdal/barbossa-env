@@ -107,7 +107,7 @@ async function sirayiGonder(no: number) {
           const kod = e instanceof MetaHatasi ? e.hata.code ?? 0 : -1;
           console.error('gitmedi', r.id, kod, String((e as Error)?.message ?? e));
           await rpc('mesaj_gitmedi', { p_kayit: r.id, p_neden: e instanceof MetaHatasi || e instanceof Yok ? e.message : 'Bağlantı koptu, gidip gitmediği bilinmiyor.' });
-          if (r.is_no && (kod === -1 || BITIREN.has(kod))) await rpc('mesaj_iptal', { p_is: r.is_no, p_neden: 'Önceki mesaj gitmediği için gönderilmedi.' });
+          if (r.is_no && (kod === -1 || BITIREN.has(kod))) await rpc('mesaj_iptal', { p_is: r.is_no, p_neden: 'Önceki mesaj gitmediği için gönderilmedi.', p_durum: 'gitmedi' });
           onceki = 0;
         }
       }

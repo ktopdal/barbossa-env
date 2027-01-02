@@ -334,13 +334,15 @@ begin
   if v is not null then perform mesaj_hesapla(v); end if;
 end $$;
 
--- Birlikte gönderilenlerin sırada bekleyenleri gönderilmez (durduruldu ya da önceki gitmedi)
-create or replace function mesaj_iptal(p_is uuid, p_neden text default '') returns int
+-- Birlikte gönderilenlerin sırada bekleyenleri gönderilmez. Durdurulduysa 'iptal' olur ve ekrandan kalkar; önceki gitmediği için kaldıysa 'gitmedi' olur, ekranda durur ve yeniden gönderilebilir
+drop function if exists mesaj_iptal(uuid, text);
+create or replace function mesaj_iptal(p_is uuid, p_neden text default '', p_durum text default 'iptal') returns int
 language plpgsql security definer set search_path = public as $$
 declare v bigint; n int;
 begin
   select gorusme_id into v from mesaj_kayit where is_no = p_is limit 1;
-  update mesaj_kayit set durum = 'iptal', neden = left(coalesce(p_neden, ''), 300) where is_no = p_is and durum = 'sirada';
+  update mesaj_kayit k set durum = case when p_durum = 'gitmedi' then 'gitmedi' else 'iptal' end, neden = left(coalesce(p_neden, ''), 300), z = clock_timestamp() + x.n * interval '1 millisecond' -- yazışmada gitmeyenin altında, kendi sırasıyla durur
+    from (select id, row_number() over (order by id) as n from mesaj_kayit where is_no = p_is and durum = 'sirada') x where k.id = x.id;
   get diagnostics n = row_count;
   if n > 0 then perform mesaj_hesapla(v); end if;
   return n;
@@ -452,7 +454,7 @@ do $$
 declare f text;
 begin
   foreach f in array array['mesaj_anahtar_yaz(text, text)', 'mesaj_anahtarlar()', 'mesaj_hesapla(bigint)', 'mesaj_al(jsonb)', 'mesaj_siraya(bigint, text, text, uuid, jsonb)', 'mesaj_sahiplen(bigint, text)',
-    'mesaj_birak(bigint, text)', 'mesaj_siradaki(bigint, text)', 'mesaj_gitti(bigint, text)', 'mesaj_gitmedi(bigint, text)', 'mesaj_bakim()', 'mesaj_ek(bigint, jsonb)', 'mesaj_inmeyen()', 'mesaj_yeni(text, text, text)', 'mesaj_iptal(uuid, text)', 'mesaj_yeniden(bigint)', 'mesaj_gece(boolean)'] loop
+    'mesaj_birak(bigint, text)', 'mesaj_siradaki(bigint, text)', 'mesaj_gitti(bigint, text)', 'mesaj_gitmedi(bigint, text)', 'mesaj_bakim()', 'mesaj_ek(bigint, jsonb)', 'mesaj_inmeyen()', 'mesaj_yeni(text, text, text)', 'mesaj_iptal(uuid, text, text)', 'mesaj_yeniden(bigint)', 'mesaj_gece(boolean)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;
