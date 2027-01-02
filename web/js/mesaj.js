@@ -1,6 +1,8 @@
 // Barbossa ERP - CRM > Mesajlar: WhatsApp, Instagram ve Facebook yazışmaları tek ekranda (#/crm/mesajlar)
 // Bilgisayarda liste, yazışma ve kişi kartı yan yana; telefonda üç ayrı sayfa. Veri mesaj-veri.js'ten gelir, şu anda örnektir.
 import { $, $$, icerik, esc, baslik, bildir, modal, sade } from './ortak.js';
+import { V, yukle } from './veri.js';
+import { menuSay } from './app.js';
 import { kaydirBagla, kaydirCikar, kaydirKapat, kaydirmaBitince } from './kaydir.js';
 import { BEN, DIGERI, M, dinle, kur, gorusme, kisi, hal, sure, sonKayit, bekleyis, bekleyenSayi, bulunanTel, ozet, oneriler, yaziGonder, gonder, yeniden, notYaz, kapat, yenidenAc, okundu, okunmadi, yildiz, etiketAc, yeniGorusme, paketAra, paketDurdur, musteriYazsin, yazilariAl } from './mesaj-veri.js';
 import { KANAL, im, av, rozetK, acilir, acilirKapat, bol, boyu, darEkran, goster, gunBaslik, ileriZaman, listeZaman, menuAc, metinHtml, saatSec, saatYaz, sn, sureYaz, tamZaman, yamala } from './mesaj-ortak.js';
@@ -57,6 +59,7 @@ function kabuk() {
   orta.addEventListener('dragleave', (e) => { if (!orta.contains(e.relatedTarget)) orta.classList.remove('birak'); });
   orta.addEventListener('drop', (e) => { if (!e.dataTransfer?.files.length) return; e.preventDefault(); orta.classList.remove('birak'); ekEkle(dosyalar([...e.dataTransfer.files])); });
   yazilariAl();
+  if (!V.h && navigator.onLine) yukle().then(menuSay).catch(() => {}); // program bu sayfadan açılınca da zil ve menü sayıları gelsin
 }
 // Başka sayfaya geçince kabuk toplanır
 addEventListener('hashchange', () => {
