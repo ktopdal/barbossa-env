@@ -71,7 +71,8 @@ const gorusmeler = () => [
     gelen(21, 'Bu renk çok yakışmış 😍', { hikaye: 'img/hazir/sky-6.jpg' }),
     gelen(20, 'Başka hangi renkler var?'),
   ] },
-  { id: 'g7', kisi: 'k7', kanal: 'wa', yeni: 1, kayitlar: [
+  { id: 'g7', kisi: 'k7', kanal: 'wa', yeni: 2, kayitlar: [
+    gelen(49, 'We like this one', { tur: 'foto', dosya: F('fly-2') }),
     gelen(47, 'Hello, is the engine included in the price? The boat will stay in Croatia.'),
   ] },
   { id: 'g8', kisi: 'k8', kanal: 'ig', yeni: 1, kayitlar: [
