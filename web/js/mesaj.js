@@ -3,7 +3,7 @@
 import { $, $$, icerik, esc, baslik, bildir, modal, sade } from './ortak.js';
 import { kaydirBagla, kaydirCikar, kaydirKapat, kaydirmaBitince } from './kaydir.js';
 import { BEN, DIGERI, M, dinle, kur, gorusme, kisi, hal, sure, sonKayit, bekleyis, bekleyenSayi, bulunanTel, ozet, oneriler, yaziGonder, gonder, yeniden, notYaz, kapat, yenidenAc, okundu, okunmadi, yildiz, etiketAc, yeniGorusme, paketAra, paketDurdur, musteriYazsin, yazilariAl } from './mesaj-veri.js';
-import { KANAL, im, av, rozetK, acilir, acilirKapat, bol, boyu, darEkran, goster, gunBaslik, ileriZaman, listeZaman, menuAc, metinHtml, saatYaz, sn, sureYaz, tamZaman, yamala } from './mesaj-ortak.js';
+import { KANAL, im, av, rozetK, acilir, acilirKapat, bol, boyu, darEkran, goster, gunBaslik, ileriZaman, listeZaman, menuAc, metinHtml, saatSec, saatYaz, sn, sureYaz, tamZaman, yamala } from './mesaj-ortak.js';
 import { dosyalar, dosyaSec, paketPenceresi } from './mesaj-paket.js';
 import { etiketSec, hatirlatAc, kartHtml, kartIsleri, telKaydet } from './mesaj-kart.js';
 
@@ -51,7 +51,7 @@ function kabuk() {
   kok.addEventListener('click', tikla);
   kok.addEventListener('change', (e) => { if (e.target.dataset.is === 'kampanya') kartIsleri.kampanya(e.target, secilen()); });
   $('#mj-q').oninput = (e) => { S.ara = e.target.value; listeCiz(); $('#mj-liste').scrollTop = 0; };
-  $('#mj-akis').addEventListener('scroll', altMi, { passive: true });
+  $('#mj-akis').addEventListener('scroll', altMi, { passive: true }); akisBoyu.disconnect(); akisBoyu.observe($('#mj-akis'));
   const orta = $('.mj-orta', kok);
   orta.addEventListener('dragover', (e) => { if (!e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); orta.classList.add('birak'); });
   orta.addEventListener('dragleave', (e) => { if (!orta.contains(e.relatedTarget)) orta.classList.remove('birak'); });
@@ -241,8 +241,20 @@ function akisCiz() {
   gunler.forEach(([, y], i) => yamala(kok.children[i].lastElementChild, y));
 }
 const altta = () => { const a = $('#mj-akis'); return a && a.scrollHeight - a.scrollTop - a.clientHeight < 90; };
-const enAlta = (yumusak) => { const a = $('#mj-akis'); if (a) a.scrollTo({ top: a.scrollHeight, behavior: yumusak && farede() ? 'smooth' : 'auto' }); };
-function altMi() { const d = $('#mj-asagi'); if (d && (d.hidden = altta())) d.dataset.n = 0; }
+const enAlta = (yumusak) => { const a = $('#mj-akis'); if (!a) return; S.dipte = true; a.scrollTo({ top: a.scrollHeight, behavior: yumusak && farede() ? 'smooth' : 'auto' }); };
+let kayma = null;
+function altMi() {
+  const a = $('#mj-akis'), d = $('#mj-asagi');
+  if (!a) return;
+  S.dipte = altta();
+  if (d && (d.hidden = S.dipte)) d.dataset.n = 0;
+  // Üstte asılı kalan gün adı yalnız kaydırırken görünür, durunca altındaki yazıyı örtmez
+  const ust = a.getBoundingClientRect().top;
+  $$('.mj-gunluk', a).forEach((x) => x.classList.toggle('asili', x.getBoundingClientRect().top + 8 < ust));
+  a.classList.add('kayiyor'); clearTimeout(kayma); kayma = setTimeout(() => a.classList.remove('kayiyor'), 1200);
+}
+// Yazma kutusu büyüyünce son mesaj arkasında kalmaz
+const akisBoyu = new ResizeObserver(() => { if (S.dipte) enAlta(); });
 
 // ------------------------------------------------------------------ yazma yeri
 const simge = (is, sim, ad, sinif = '', ek = '') => `<button type="button" class="mj-arac ${sinif}" data-is="${is}" ${ek}>${im(sim, 17)}<span>${ad}</span></button>`;
@@ -429,7 +441,7 @@ function ayarAc() {
   const bag = [['wa', '0534 085 66 06', 'Kommo’da. Sıradaki aşamada buraya da düşecek.'], ['ig', '@barbossamarineyacht', 'Kommo’da. Meta onayından sonra taşınacak.'], ['fb', 'Barbossa Marine & Yacht', 'Kommo’da. Instagram’dan sonra taşınacak.']];
   modal(`<h2>Mesajlar ayarları</h2>
     <h3>Bağlantılar</h3><div class="mj-bagl">${bag.map(([k, hesap, d]) => `<div>${rozetK(k)}<span><b>${KANAL[k].ad}</b><small>${esc(hesap)}</small></span><em>${d}</em></div>`).join('')}</div><p class="mj-sol-yazi" style="margin-top:8px">Bağlanınca her kanalın durumu, WhatsApp’ın kalite notu ve günlük sınırı burada görünür.</p>
-    <h3>Telefona bildirim</h3><div class="mj-ayar-satir"><label class="mj-anahtar"><span><b>Sessiz saatler</b><small>Bu saatlerde gelenler sabah tek bildirimde toplanır.</small></span><input type="checkbox" id="mj-sessiz" ${M.sessiz.acik ? 'checked' : ''}><i></i></label><div class="mj-saatler" ${M.sessiz.acik ? '' : 'hidden'}><input type="time" id="mj-s1" value="${M.sessiz.bas}" aria-label="Başlangıç"><span>ile</span><input type="time" id="mj-s2" value="${M.sessiz.bit}" aria-label="Bitiş"><span>arası</span></div></div>
+    <h3>Telefona bildirim</h3><div class="mj-ayar-satir"><label class="mj-anahtar"><span><b>Sessiz saatler</b><small>Bu saatlerde gelenler sabah tek bildirimde toplanır.</small></span><input type="checkbox" id="mj-sessiz" ${M.sessiz.acik ? 'checked' : ''}><i></i></label><div class="mj-saatler" ${M.sessiz.acik ? '' : 'hidden'}>${saatSec(M.sessiz.bas, 30, 'id="mj-s1" aria-label="Başlangıç"')}<span>ile</span>${saatSec(M.sessiz.bit, 30, 'id="mj-s2" aria-label="Bitiş"')}<span>arası</span></div></div>
     <div class="mj-ayar-satir"><label class="mj-anahtar"><span><b>Bir kişinin mesajları tek bildirim olsun</b><small>Üst üste yazınca telefon her mesajda çalmaz.</small></span><input type="checkbox" id="mj-tek" ${M.tekBildirim ? 'checked' : ''}><i></i></label></div>
     <h3>Cevap yazanlar</h3><div class="mj-yazan">${[BEN, `${DIGERI} Hanım`].map((x, i) => `<span>${av(`${x} ${i ? 'H' : 'T'}`, '', 'kucuk')}<b>${x}</b><small>${i ? 'Yalnız Mesajlar’ı görecek' : 'Yönetici'}</small></span>`).join('')}</div>
     <h3>Etiketler</h3><div class="mj-cipler" id="mj-etl"></div>

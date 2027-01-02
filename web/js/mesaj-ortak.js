@@ -59,6 +59,8 @@ const gunAdi = (z) => { const d = new Date(z); return `${d.getDate()} ${AYLAR[d.
 export const listeZaman = (z) => { const f = gunFarki(z); return f === 0 ? saatYaz(z) : f === 1 ? `dün ${saatYaz(z)}` : f < 7 ? GUNLER[new Date(z).getDay()] : gunAdi(z); };
 export const gunBaslik = (z) => { const f = gunFarki(z); return f === 0 ? 'Bugün' : f === 1 ? 'Dün' : `${gunAdi(z)}${f < 7 ? ', ' + GUNLER[new Date(z).getDay()] : ''}`; };
 // İleri bir zaman: bugün 18:00, yarın 09:00, 5 Ocak 09:00
+// Saat kutusu: tarayıcının dili İngilizceyse kendi kutusu "10:00 PM" yazıyor, bu hep 24 saatlik
+export const saatSec = (deger, adim, ek = '') => `<select ${ek}>${Array.from({ length: 1440 / adim }, (_, i) => `${iki(Math.floor((i * adim) / 60))}:${iki((i * adim) % 60)}`).map((s) => `<option${s === deger ? ' selected' : ''}>${s}</option>`).join('')}</select>`;
 export const ileriZaman = (z) => { const f = -gunFarki(z); return `${f === 0 ? 'bugün' : f === 1 ? 'yarın' : gunAdi(z)} ${saatYaz(z)}`; };
 export const tamZaman = (z) => `${gunBaslik(z)} ${saatYaz(z)}`;
 export const sureYaz = (ms, kisa) => { const d = Math.max(0, Math.floor(ms / 6e4)), s = Math.floor(d / 60), g = Math.floor(s / 24); return g >= 2 ? `${g} gün` : s ? `${s} sa${d % 60 && !kisa ? ` ${d % 60} dk` : ''}` : `${d} dk`; };

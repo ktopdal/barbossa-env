@@ -29,15 +29,15 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
     const kisalt = () => { if (sek === 'paket' && T?.adim.length > 1) $$('.mj-adim-yazi:not(.uzun)', sag).forEach((x) => { if (x.offsetHeight > 190 && !acikYazi.has(T.adim[x.dataset.duzen])) { x.classList.add('uzun'); x.nextElementSibling.hidden = false; } }); };
 
     // ---------------------------------------------------------------- sol: paketler ya da şablonlar
-    const satir = (p, oneri) => `<button type="button" class="mj-pk-satir" data-paket="${p.id}" ${T?.id === p.id && !oneri ? 'aria-current="true"' : ''}>${p.kapak ? `<img src="${p.kapak}" alt="" width="40" height="40">` : `<span class="mj-pk-sim">${im(p.simge || 'paket', 20)}</span>`}<span><b>${esc(p.ad)}</b><small>${esc(icinde(p))}</small></span></button>`;
+    const satir = (p) => `<button type="button" class="mj-pk-satir" data-paket="${p.id}" ${T?.id === p.id ? 'aria-current="true"' : ''}>${p.kapak ? `<img src="${p.kapak}" alt="" width="40" height="40">` : `<span class="mj-pk-sim">${im(p.simge || 'paket', 20)}</span>`}<span><b>${esc(p.ad)}</b><small>${esc(icinde(p))}</small></span></button>`;
     const solCiz = () => {
       $('.mj-pk-sek', m).innerHTML = [['paket', 'Hazır paketler'], ...(g.kanal === 'wa' && !duzenle ? [['sablon', 'WhatsApp şablonları']] : [])].map(([x, ad]) => `<button type="button" role="tab" data-sek="${x}" aria-selected="${sek === x}">${ad}</button>`).join('');
       if (sek === 'sablon') {
         sol.innerHTML = `<div class="mj-pk-liste"><p class="mj-pk-not">Şablonu WhatsApp onaylar; 24 saat dolsa da gider. Bunlar örnek, bağlantı kurulunca onaylı şablonların gelecek.</p>${M.sablonlar.map((s) => `<button type="button" class="mj-pk-satir" data-sablon="${s.id}" ${S?.id === s.id ? 'aria-current="true"' : ''}><span class="mj-pk-sim">${im('sablon', 20)}</span><span><b>${esc(s.ad)}</b><small>${s.tur === 'Pazarlama' ? 'Pazarlama, ücretli' : 'Hizmet'}</small></span></button>`).join('')}</div>`;
         return;
       }
-      const uyan = paketAra(ara, duzenle ? '' : g.kanal), on = ara.trim() || duzenle ? [] : oneriler(g);
-      const liste = `${on.length ? `<h3>Önerilen</h3>${on.map((p) => satir(p, true)).join('')}<h3>Bütün paketler</h3>` : ''}${uyan.map((p) => satir(p)).join('') || '<p class="mj-pk-not">Bu adda paket yok.</p>'}`;
+      const on = ara.trim() || duzenle ? [] : oneriler(g), uyan = paketAra(ara, duzenle ? '' : g.kanal).filter((p) => !on.some((x) => x.id === p.id));
+      const liste = `${on.length ? `<h3>Önerilen</h3>${on.map((p) => satir(p)).join('')}<h3>Öteki paketler</h3>` : ''}${uyan.map((p) => satir(p)).join('') || '<p class="mj-pk-not">Bu adda paket yok.</p>'}`;
       if ($('.mj-pk-liste', sol)) { $('.mj-pk-liste', sol).innerHTML = liste; return; }
       sol.innerHTML = `<label class="mj-pk-ara">${im('ara', 16)}<input type="search" placeholder="Paket ara" aria-label="Paket ara" autocomplete="off" value="${esc(ara)}"></label><div class="mj-pk-liste">${liste}</div><button type="button" class="mj-pk-yeni" data-p="yeni">${im('arti', 17)}Yeni paket</button>`;
       $('input', sol).oninput = (e) => { ara = e.target.value; solCiz(); };
@@ -63,7 +63,7 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
       if (sek === 'sablon') return sablonCiz();
       if (!T) { sag.innerHTML = '<div class="mj-pk-bos">Soldan bir paket seç.</div>'; return; }
       const n = mesajSayisi(giden(), g.kanal), isaret = T.adim.some((a) => a.tur === 'yazi' && /<mark>/.test(isaretli(a.metin, k)));
-      sag.innerHTML = `<div class="mj-pk-bas"><input class="mj-pk-ad" value="${esc(T.ad)}" aria-label="Paketin adı" spellcheck="false">${kime}${T.yeni ? '' : `<button type="button" class="cb" data-p="sil" aria-label="Paketi sil" title="Paketi sil">${im('cop', 18)}</button>`}</div>
+      sag.innerHTML = `<div class="mj-pk-bas"><input class="mj-pk-ad" value="${esc(T.ad)}" aria-label="Paketin adı" spellcheck="false">${kime}${!duzenle || T.yeni ? '' : `<button type="button" class="cb" data-p="sil" aria-label="Paketi sil" title="Paketi sil">${im('cop', 18)}</button>`}</div>
         <ol class="mj-adimlar">${T.adim.map((a, i) => `<li data-i="${i}"><span class="mj-adim-no">${i + 1}</span><div class="mj-adim-ic">${ic(a, i)}</div><span class="mj-adim-is"><button type="button" class="mj-tut" data-i="${i}" aria-label="Sırasını değiştir, yukarı ve aşağı oklarıyla da taşınır" title="Tutup taşı">${im('tut', 18)}</button><button type="button" data-cikar="${i}" aria-label="Bu adımı çıkar" title="Çıkar">${im('kapat', 15)}</button></span></li>`).join('')}</ol>
         <div class="mj-pk-ekle"><button type="button" data-p="yazi">${im('yazi', 16)}Yazı</button><button type="button" data-p="foto">${im('resim', 16)}Fotoğraf</button><button type="button" data-p="dosya">${im('atac', 16)}Dosya</button>${isaret ? '<span>İşaretli yerler kendiliğinden dolar.</span>' : ''}</div>
         <footer class="mj-pk-alt">${altYazi()}<span class="mj-pk-say">${n ? `<b>${n} mesaj</b>${n > 1 ? ' bu sırayla gider' : ' gider'}` : 'Gidecek bir şey yok'}</span>

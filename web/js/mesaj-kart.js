@@ -1,7 +1,7 @@
 // Barbossa ERP - Mesajlar: kişi kartı. Kim olduğu, müşteri mi, isteği, siparişi, takibi, etiketleri, notları, öteki kanaldaki yazışması
 import { $, esc, bildir, modal, sade } from './ortak.js';
 import { M, kisi, sonKayit, hal, digerYazismalar, ilkYazdi, kartYaz, etiketAc, birlestir, notYaz, hatirlat, olayYaz } from './mesaj-veri.js';
-import { KANAL, im, av, rozetK, acilir, goster, ileriZaman, listeZaman, menuAc, tamZaman } from './mesaj-ortak.js';
+import { KANAL, im, av, rozetK, acilir, goster, ileriZaman, listeZaman, menuAc, saatSec, tamZaman } from './mesaj-ortak.js';
 
 const HAL = { bekliyor: 'Bekliyor', cevap: 'Cevaplandı', kapali: 'Kapalı' };
 const bolum = (ad, ic, dugme = '') => `<section class="mj-kb"><h3>${ad}${dugme}</h3>${ic}</section>`;
@@ -52,8 +52,13 @@ export function hatirlatAc(b, g) {
   const kur = (z) => { hatirlat(g, z); bildir(`Hatırlatma: ${ileriZaman(z)}`, false, { ad: 'Geri al', yap: () => hatirlat(g, null) }); };
   menuAc(b, l, (x) => {
     if (x !== 'sec') { kur(x === '1' ? Date.now() + 36e5 : x === 'aksam' ? aksam : x === 'yarin' ? yarin(1, 9) : yarin(Number(x), 9)); return; }
-    const d = new Date(yarin(1, 9)), yerel = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-    acilir(b, `<form class="mj-alan"><label>Gün ve saat<input type="datetime-local" value="${yerel}" required></label><div><button class="btn kucuk">Kur</button><button type="button" class="btn kucuk ikincil" data-kapat>Vazgeç</button></div></form>`, (m, kapat) => { $('form', m).onsubmit = (e) => { e.preventDefault(); const z = new Date($('input', m).value).getTime(); if (!(z > Date.now())) { bildir('Geçmiş bir zaman seçildi', true); return; } kapat(); kur(z); }; });
+    const gun = (n) => new Date(yarin(n, 12)).toISOString().slice(0, 10);
+    acilir(b, `<form class="mj-alan"><div><label>Gün<input type="date" value="${gun(1)}" min="${gun(0)}" required></label><label>Saat${saatSec('09:00', 15)}</label></div><p class="mj-ne"></p><div><button class="btn kucuk">Kur</button><button type="button" class="btn kucuk ikincil" data-kapat>Vazgeç</button></div></form>`, (m, kapat) => {
+      const f = $('form', m), zaman = () => new Date(`${$('input', m).value}T${$('select', m).value}`).getTime();
+      const oku = () => { const z = zaman(); $('.mj-ne', m).textContent = z > Date.now() ? `Hatırlatma ${ileriZaman(z)}` : 'Geçmiş bir zaman'; $('.btn', m).disabled = !(z > Date.now()); };
+      f.oninput = oku; oku();
+      f.onsubmit = (e) => { e.preventDefault(); kapat(); kur(zaman()); };
+    });
   }, 'Ne zaman hatırlatsın?');
 }
 export function etiketSec(b, k) {
