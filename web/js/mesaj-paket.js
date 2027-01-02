@@ -2,10 +2,10 @@
 // Solda paketler, sağda gidecek olanın kendisi. Yazı, fotoğraf ve sıra göndermeden değiştirilir; "Gönder"e basılmadan hiçbir şey gitmez.
 import { $, $$, esc, bildir, modal } from './ortak.js';
 import { M, kisi, sure, oneriler, modelAdi, mesajSayisi, paketAra, paketGonder, paketKaydet, paketSil, gonder } from './mesaj-veri.js';
-import { KANAL, im, av, bol, boyu, darEkran, kanalMetni, menuAc, metinHtml, sn } from './mesaj-ortak.js';
+import { KANAL, im, av, bol, boyu, darEkran, kanalMetni, menuAc, metinHtml, sn, uzanti } from './mesaj-ortak.js';
 
 const TUR = { yazi: 'Yazı', foto: 'Fotoğraf', video: 'Video', dosya: 'Dosya' };
-const icinde = (p) => p.adim.map((a) => (a.tur === 'foto' ? `${a.dosya.length} fotoğraf` : a.tur === 'dosya' ? 'PDF' : TUR[a.tur].toLocaleLowerCase('tr'))).reduce((l, x) => { const s = l.at(-1); if (s?.[0] === x) s[1]++; else l.push([x, 1]); return l; }, []).map(([x, n]) => (n > 1 ? `${n} ${x}` : x)).join(', ') || 'Boş paket';
+const icinde = (p) => p.adim.map((a) => (a.tur === 'foto' ? `${a.dosya.length} fotoğraf` : a.tur === 'dosya' ? uzanti(a.ad) : TUR[a.tur].toLocaleLowerCase('tr'))).reduce((l, x) => { const s = l.at(-1); if (s?.[0] === x) s[1]++; else l.push([x, 1]); return l; }, []).map(([x, n]) => (n > 1 ? `${n} ${x}` : x)).join(', ') || 'Boş paket';
 const HAZIR = { '11 metre fotoğrafları': [1, 5, 2, 3, 7, 4, 9, 6, 8].map((n) => `img/hazir/sky-${n}.jpg`), '8 metre fotoğrafları': [3, 1, 2, 6, 4, 5].map((n) => `img/hazir/alya-${n}.jpg`) };
 // Yazıda kendiliğinden dolan yerler: hitap (karttan) ve fiyat (fiyat listesinden)
 const doldur = (t, k) => t.replace(/^(\s*Merhaba)\s*,/, k.hitap ? `$1 ${k.hitap},` : '$1,').replace(/\{fiyat\}/g, '… €');
@@ -13,7 +13,8 @@ const isaretli = (t, k) => { let h = metinHtml(t); if (k.hitap) h = h.replace(`M
 
 // duzenle: ayarlardan açılınca kimseye gitmez, paketin kendisi değişir
 export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } = {}) {
-  const k = kisi(g), dolu = () => sure(g).tur === 'doldu';
+  g ||= { kanal: 'wa', kayitlar: [] }; // henüz hiç yazışma yokken paketler ayarlardan düzenlenir
+  const k = kisi(g) || { ad: '', hitap: '', etiket: [] }, dolu = () => sure(g).tur === 'doldu';
   const acikYazi = new WeakSet(); // tamamı açılan uzun yazılar
   let T = null, S = null, duzen = -1, ara = '', sek = !duzenle && (sablon || (dolu() && g.kanal === 'wa')) ? 'sablon' : 'paket';
   const sec = (p) => { T = p && { ...structuredClone(p), degisti: false }; duzen = -1; if (T && !duzenle) T.adim.forEach((a) => { if (a.tur === 'yazi') a.metin = doldur(a.metin, k); }); };
@@ -33,7 +34,7 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
     const solCiz = () => {
       $('.mj-pk-sek', m).innerHTML = [['paket', 'Hazır paketler'], ...(g.kanal === 'wa' && !duzenle ? [['sablon', 'WhatsApp şablonları']] : [])].map(([x, ad]) => `<button type="button" role="tab" data-sek="${x}" aria-selected="${sek === x}">${ad}</button>`).join('');
       if (sek === 'sablon') {
-        sol.innerHTML = `<div class="mj-pk-liste"><p class="mj-pk-not">Şablonu WhatsApp onaylar; 24 saat dolsa da gider. Bunlar örnek, bağlantı kurulunca onaylı şablonların gelecek.</p>${M.sablonlar.map((s) => `<button type="button" class="mj-pk-satir" data-sablon="${s.id}" ${S?.id === s.id ? 'aria-current="true"' : ''}><span class="mj-pk-sim">${im('sablon', 20)}</span><span><b>${esc(s.ad)}</b><small>${s.tur === 'Pazarlama' ? 'Pazarlama, ücretli' : 'Hizmet'}</small></span></button>`).join('')}</div>`;
+        sol.innerHTML = `<div class="mj-pk-liste"><p class="mj-pk-not">Şablonu WhatsApp onaylar; 24 saat dolsa da gider.${M.gercek ? M.sablonlar.length ? '' : ' Bu numarada onaylı şablon yok.' : ' Bunlar örnek, bağlantı kurulunca onaylı şablonların gelecek.'}</p>${M.sablonlar.map((s) => `<button type="button" class="mj-pk-satir" data-sablon="${s.id}" ${S?.id === s.id ? 'aria-current="true"' : ''}><span class="mj-pk-sim">${im('sablon', 20)}</span><span><b>${esc(s.ad)}</b><small>${s.tur === 'Pazarlama' ? 'Pazarlama, ücretli' : 'Hizmet'}</small></span></button>`).join('')}</div>`;
         return;
       }
       const on = ara.trim() || duzenle ? [] : oneriler(g), uyan = paketAra(ara, duzenle ? '' : g.kanal).filter((p) => !on.some((x) => x.id === p.id));
@@ -54,8 +55,8 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
         return `<button type="button" class="mj-adim-yazi" data-duzen="${i}" title="Değiştirmek için dokun">${t.trim() ? isaretli(t, k) : '<i>Yazı ekle</i>'}</button><button type="button" class="metin-btn mj-tamami" data-p="tamami" hidden>Tamamını gör</button>${n > 1 ? `<small>${n} parça gider, ${KANAL[g.kanal].ad} tek mesajda ${KANAL[g.kanal].sinir.toLocaleString('tr-TR')} karakter alıyor</small>` : ''}`;
       }
       if (a.tur === 'foto') { const n = a.dosya.length - (a.haric?.length || 0); return `<div class="mj-adim-foto">${a.dosya.map((x, j) => `<button type="button" data-foto="${i}.${j}" aria-pressed="${!a.haric?.includes(x)}" aria-label="${j + 1}. fotoğraf"><img src="${esc(x)}" alt="" loading="lazy">${im('tik', 13)}</button>`).join('')}</div><small>${n === a.dosya.length ? `${n} fotoğraf` : `${a.dosya.length} fotoğraftan ${n} tanesi`}. Çıkarmak için fotoğrafa dokun.</small>`; }
-      if (a.tur === 'video') return `<div class="mj-adim-dosya"><span class="mj-kapak"><img src="${esc(a.kapak)}" alt="">${im('oynat', 16)}</span><span><b>${esc(a.ad)}</b><small>Video, ${sn(a.sure || 0)}</small></span></div>`;
-      return `<div class="mj-adim-dosya"><span class="mj-pdf">PDF</span><span><b>${esc(a.ad)}</b><small>${esc(a.boy || '')}</small></span>${a.adres ? `<a href="${esc(a.adres)}" target="_blank" rel="noopener" class="metin-btn">Aç</a>` : ''}</div>`;
+      if (a.tur === 'video') return `<div class="mj-adim-dosya"><span class="mj-kapak">${a.kapak ? `<img src="${esc(a.kapak)}" alt="">` : `<video src="${esc(a.adres)}#t=0.1" preload="metadata" muted playsinline></video>`}${im('oynat', 16)}</span><span><b>${esc(a.ad)}</b><small>Video${a.sure ? `, ${sn(a.sure)}` : a.boy ? `, ${esc(a.boy)}` : ''}</small></span></div>`;
+      return `<div class="mj-adim-dosya"><span class="mj-pdf">${esc(uzanti(a.ad))}</span><span><b>${esc(a.ad)}</b><small>${esc(a.boy || '')}</small></span>${a.adres ? `<a href="${esc(a.adres)}" target="_blank" rel="noopener" class="metin-btn">Aç</a>` : ''}</div>`;
     };
     const boyYaz = (t) => { const b = boyu(kanalMetni(t, g.kanal), g.kanal), s = KANAL[g.kanal].sinir; return `${b.toLocaleString('tr-TR')} / ${s.toLocaleString('tr-TR')}${b > s ? `, ${bol(kanalMetni(t, g.kanal), g.kanal).length} parça gider` : ''}`; };
     const altYazi = () => (!dolu() || duzenle ? '' : g.kanal === 'wa' ? `<p class="mj-pk-uyari">${im('saat', 16)}24 saat doldu; WhatsApp’ta yalnız onaylı şablon gider.<button type="button" class="metin-btn" data-sek="sablon">Şablonlar</button></p>` : `<p class="mj-pk-uyari">${im('saat', 16)}24 saat doldu. Müşteri yeniden yazmadan ${KANAL[g.kanal].ad} mesajı gitmez.</p>`);
@@ -69,7 +70,8 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
         <footer class="mj-pk-alt">${altYazi()}<span class="mj-pk-say">${n ? `<b>${n} mesaj</b>${n > 1 ? ' bu sırayla gider' : ' gider'}` : 'Gidecek bir şey yok'}</span>
           <label class="mj-pk-kaydet" ${(T.degisti || T.yeni) && !duzenle ? '' : 'hidden'}><input type="checkbox" ${T.kaydet || T.yeni ? 'checked' : ''}>${T.yeni ? 'Paketi sakla' : 'Pakete de kaydet'}</label>
           ${duzenle ? `<button type="button" class="btn" data-p="kaydet" ${n && (T.degisti || T.yeni) ? '' : 'disabled'}>${im('tik', 18)}Kaydet</button>` : `<button type="button" class="btn" data-p="gonder" ${n && !dolu() ? '' : 'disabled'}>${im('gonder', 17)}Gönder</button>`}</footer>`;
-      $('.mj-pk-ad', sag).onchange = (e) => { T.ad = e.target.value.trim() || 'Adsız paket'; degisti(); };
+      // Ad yazılırken sayfa yeniden çizilmez: yoksa addan sonra basılan ilk düğme boşa gider
+      $('.mj-pk-ad', sag).oninput = (e) => { T.ad = e.target.value.trim() || 'Adsız paket'; T.degisti = true; $('.mj-pk-kaydet', sag).hidden = duzenle; const b = $('[data-p="kaydet"]', sag); if (b) b.disabled = !mesajSayisi(giden(), g.kanal); };
       $('.mj-pk-kaydet input', sag).onchange = (e) => { T.kaydet = e.target.checked; };
       const y = $('textarea', sag);
       if (y) { const boyla = () => { y.style.height = 'auto'; y.style.height = `${y.scrollHeight + 2}px`; }; boyla(); y.focus({ preventScroll: true }); y.oninput = () => { T.adim[duzen].metin = y.value; T.adim[duzen].degisti = true; $(`[data-boy="${duzen}"]`, sag).textContent = boyYaz(y.value); boyla(); }; }
@@ -79,17 +81,17 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
     const degisti = () => { T.degisti = true; const e = sag.scrollTop, a = $('.mj-adimlar', sag)?.scrollTop || 0; sagCiz(); sag.scrollTop = e; if ($('.mj-adimlar', sag)) $('.mj-adimlar', sag).scrollTop = a; };
     const tasi = (i, j) => { const [a] = T.adim.splice(i, 1); T.adim.splice(j, 0, a); duzen = -1; degisti(); $$('.mj-tut', sag)[j]?.focus({ preventScroll: true }); };
     const adimEkle = (a) => { T.adim.push(a); duzen = a.tur === 'yazi' ? T.adim.length - 1 : -1; degisti(); $('.mj-adimlar', sag).lastElementChild?.scrollIntoView({ block: 'nearest' }); };
-    const cihazdan = (tur) => dosyaSec(tur === 'foto' ? 'image/*' : 'application/pdf', tur === 'foto').then((l) => { if (l.length) adimEkle(tur === 'foto' ? { tur: 'foto', dosya: l.map((x) => x.adres) } : { tur: 'dosya', ...l[0] }); });
+    const cihazdan = (tur) => dosyaSec(tur === 'foto' ? 'image/*' : 'application/pdf,video/*', tur === 'foto').then((l) => { if (l.length) adimEkle(tur === 'foto' ? { tur: 'foto', dosya: l.map((x) => x.adres) } : l[0]); });
 
     // ---------------------------------------------------------------- şablon
-    const sablonMetni = (h) => S.metin.replace(/\{(\d)\}/g, (_, n) => { const v = S.deger[n - 1]?.trim(); return h ? `<mark ${v ? '' : 'class="mj-bos"'}>${esc(v || S.alan[n - 1][0])}</mark>` : v; });
+    const sablonMetni = (h) => (h ? metinHtml(S.metin) : S.metin).replace(/\{(\d+)\}/g, (_, n) => { const v = S.deger[n - 1]?.trim(); return h ? `<mark ${v ? '' : 'class="mj-bos"'}>${esc(v || S.alan[n - 1][0])}</mark>` : v; });
     const sablonCiz = () => {
       if (!S) { sag.innerHTML = '<div class="mj-pk-bos">Soldan bir şablon seç.</div>'; return; }
-      const eksik = S.deger.some((v) => !v.trim()), istemez = k.kampanyasiz && S.tur === 'Pazarlama';
+      const eksik = S.deger.some((v) => !v.trim()), istemez = (k.kampanyasiz && S.tur === 'Pazarlama') || S.olmaz;
       sag.innerHTML = `<div class="mj-pk-bas"><h2>${esc(S.ad)}</h2>${kime}</div>
         <div class="mj-sb"><div class="mj-sb-ms">${sablonMetni(true).replace(/\n/g, '<br>')}${S.dugme.map((d) => `<span>${im('yanit', 14)}${esc(d)}</span>`).join('')}</div>
           <div class="mj-sb-alan">${S.alan.map(([ad], i) => `<label>${esc(ad)}<input data-alan="${i}" value="${esc(S.deger[i])}" autocomplete="off"></label>`).join('')}</div></div>
-        <footer class="mj-pk-alt"><span class="mj-pk-say">${istemez ? `${esc(k.ad)} kampanya mesajı istemiyor` : eksik ? 'Boş yerleri doldur' : S.tur === 'Pazarlama' ? 'Pazarlama şablonu, yaklaşık 0,01 $' : 'Hizmet şablonu'}</span><button type="button" class="btn" data-p="sablon" ${eksik || istemez ? 'disabled' : ''}>${im('gonder', 17)}Gönder</button></footer>`;
+        <footer class="mj-pk-alt"><span class="mj-pk-say">${S.olmaz ? esc(S.olmaz) : istemez ? `${esc(k.ad)} kampanya mesajı istemiyor` : eksik ? 'Boş yerleri doldur' : S.tur === 'Pazarlama' ? 'Pazarlama şablonu, yaklaşık 0,01 $' : 'Hizmet şablonu'}</span><button type="button" class="btn" data-p="sablon" ${eksik || istemez ? 'disabled' : ''}>${im('gonder', 17)}Gönder</button></footer>`;
       $$('[data-alan]', sag).forEach((x) => (x.oninput = () => { S.deger[x.dataset.alan] = x.value; const s = x.selectionStart, a = x.dataset.alan; sablonCiz(); const y = $(`[data-alan="${a}"]`, sag); y.focus(); y.setSelectionRange(s, s); }));
     };
 
@@ -108,7 +110,7 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
       else if (d.p === 'yeni') { T = { id: `p${Date.now()}`, ad: 'Yeni paket', adim: [], simge: 'paket', yeni: true, degisti: true }; duzen = -1; solCiz(); sagCiz(); gor('on'); const y = $('.mj-pk-ad', sag); y.focus(); y.select(); }
       else if (d.p === 'yazi') adimEkle({ tur: 'yazi', metin: '' });
       else if (d.p === 'foto') menuAc(b, [...Object.keys(HAZIR).map((ad) => [ad, 'resim', ad]), ['cihaz', 'yukle', 'Cihazdan seç']], (x) => (x === 'cihaz' ? cihazdan('foto') : adimEkle({ tur: 'foto', dosya: HAZIR[x] })), 'Fotoğraf ekle');
-      else if (d.p === 'dosya') { const l = [...new Map(M.paketler.flatMap((p) => p.adim).filter((a) => a.tur === 'dosya').map((a) => [a.ad, a])).values()]; menuAc(b, [...l.map((a) => [a.ad, 'dosya', a.ad, a.boy]), ['cihaz', 'yukle', 'Cihazdan seç']], (x) => (x === 'cihaz' ? cihazdan('dosya') : adimEkle(structuredClone(l.find((a) => a.ad === x)))), 'Dosya ekle'); }
+      else if (d.p === 'dosya') { const l = [...new Map(M.paketler.flatMap((p) => p.adim).filter((a) => a.tur === 'dosya').map((a) => [a.ad, a])).values()]; menuAc(b, [...l.map((a) => [a.ad, 'dosya', a.ad, a.boy]), ['cihaz', 'yukle', 'Cihazdan seç', 'PDF ya da video']], (x) => (x === 'cihaz' ? cihazdan('dosya') : adimEkle(structuredClone(l.find((a) => a.ad === x)))), 'Dosya ekle'); }
       else if (d.p === 'sil') { const p = M.paketler.find((x) => x.id === T.id); paketSil(T.id); sec(M.paketler[0]); solCiz(); sagCiz(); gor('liste'); bildir(`${p.ad} silindi`, false, { ad: 'Geri al', yap: () => { paketKaydet(p); sec(p); solCiz(); sagCiz(); } }); }
       else if (d.p === 'gonder') {
         const l = giden();
@@ -116,7 +118,7 @@ export function paketPenceresi(g, { id = '', sablon = false, duzenle = false } =
         kapat(); paketGonder(g, T.ad, l);
       } else if (d.p === 'kaydet') {
         const p = temiz(giden()); paketKaydet(p); sec(p); solCiz(); sagCiz(); bildir(`${p.ad} kaydedildi`);
-      } else if (d.p === 'sablon') { kapat(); gonder(g, { tur: 'sablon', metin: sablonMetni(false), sablon: S.ad, dugme: S.dugme }); }
+      } else if (d.p === 'sablon') { kapat(); gonder(g, { tur: 'sablon', metin: sablonMetni(false), dugme: S.dugme, sablon: S.kod ? { ad: S.kod, dil: S.dil, tur: S.cins, parca: S.deger.length ? [{ type: 'body', parameters: S.deger.map((v, i) => ({ type: 'text', text: v.trim(), ...(S.adli ? { parameter_name: S.adlar[i] } : {}) })) }] : [] } : S.ad }); }
     });
     solCiz(); sagCiz();
     if (!darEkran() && sek === 'paket') $('.mj-pk-alt .btn:not(:disabled)', sag)?.focus({ preventScroll: true });
@@ -132,7 +134,7 @@ export function dosyaSec(kabul, cok = true) {
     i.click();
   });
 }
-export const dosyalar = (l) => l.map((f) => ({ ad: f.name, boy: f.size > 1e6 ? `${(f.size / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(f.size / 1e3))} KB`, adres: URL.createObjectURL(f), tur: f.type.startsWith('image/') ? 'foto' : f.type.startsWith('video/') ? 'video' : 'dosya' }));
+export const dosyalar = (l) => l.map((f) => ({ ad: f.name, boy: f.size > 1e6 ? `${(f.size / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(f.size / 1e3))} KB`, adres: URL.createObjectURL(f), tur: f.type.startsWith('image/') ? 'foto' : f.type === 'video/mp4' && f.size <= 16e6 ? 'video' : 'dosya' })); // WhatsApp yalnız MP4 videoyu, en çok 16 MB alır; gerisi dosya olarak gider
 
 // Adımın tutamağından parmakla ya da fareyle sırası değişir; öteki adımlar yer açar
 function surukle(ul, bitti) {

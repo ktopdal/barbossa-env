@@ -84,6 +84,16 @@ async function cikis(mesaj) {
 // ------------------------------------------------------------------
 // Menü: bilgisayarda hep solda, telefonda soldan açılır; altta beş ana bölüm, en sağda hızlı ekleme
 // ------------------------------------------------------------------
+// Mesajlar'ın yanında cevap bekleyen görüşme sayısı durur. Bağlı numara yokken 'örnek', yalnız deneme numarası varken 'deneme' yazar
+let mesajYazi = 'örnek', mesajZ = 0;
+export function mesajSay(x) { if (x === mesajYazi) return; mesajYazi = x; menuSay(); }
+async function mesajSayGetir() {
+  if (!yonetici() || document.visibilityState !== 'visible' || Date.now() - mesajZ < 60000) return;
+  mesajZ = Date.now();
+  const { data: l } = await sb.from('mesaj_hat').select('deneme, mesaj_gorusme(count)').is('mesaj_gorusme.kapali', null).not('mesaj_gorusme.bekleyen_z', 'is', null);
+  if (l) mesajSay(l.length ? l.reduce((a, h) => a + (h.mesaj_gorusme[0]?.count || 0), 0) || (l.every((h) => h.deneme) ? 'deneme' : 0) : 'örnek');
+}
+document.addEventListener('visibilitychange', () => mesajSayGetir().catch(() => {}));
 const acikAlim = () => V.alim.filter((a) => !a.bitti && !a.taslak).length;
 const MENU = [
   ['YÖNETİM', [
@@ -95,7 +105,7 @@ const MENU = [
     ['Belgelerim', '#/belgelerim', /^#\/belgelerim/, 'dosya'],
   ]],
   ['CRM', [
-    ['Mesajlar', '#/crm/mesajlar', /^#\/crm\/mesajlar/, 'mesaj', () => 'örnek'],
+    ['Mesajlar', '#/crm/mesajlar', /^#\/crm\/mesajlar/, 'mesaj', () => mesajYazi],
     ['Müşteriler', '#/musteriler', /^#\/(musteri|ozet)/, 'musteri'],
   ]],
   ['ÜRETİM VE TEDARİK', [
@@ -144,7 +154,7 @@ function menuKur() {
   $('#hizli')?.addEventListener('click', hizliEkle);
   $$('#alt [data-yakinda]').forEach((b) => (b.onclick = () => bildir(`${b.dataset.yakinda} sayfası daha hazırlanmadı`)));
   $('#diger-ac')?.addEventListener('click', () => digerAc($('#diger-liste').hidden));
-  menuIsaretle(); menuSay();
+  menuIsaretle(); menuSay(); mesajSayGetir().catch(() => {});
 }
 function digerAc(ac) {
   const l = $('#diger-liste');

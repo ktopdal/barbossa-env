@@ -64,6 +64,7 @@ export const saatSec = (deger, adim, ek = '') => `<select ${ek}>${Array.from({ l
 export const ileriZaman = (z) => { const f = -gunFarki(z); return `${f === 0 ? 'bugün' : f === 1 ? 'yarın' : gunAdi(z)} ${saatYaz(z)}`; };
 export const tamZaman = (z) => `${gunBaslik(z)} ${saatYaz(z)}`;
 export const sureYaz = (ms, kisa) => { const d = Math.max(0, Math.floor(ms / 6e4)), s = Math.floor(d / 60), g = Math.floor(s / 24); return g >= 2 ? `${g} gün` : s ? `${s} sa${d % 60 && !kisa ? ` ${d % 60} dk` : ''}` : `${d} dk`; };
+export const uzanti = (ad) => (/\.([a-z0-9]{2,5})$/i.exec(ad || '')?.[1] || 'dosya').toLocaleUpperCase('en');
 export const sn = (n) => `${Math.floor(n / 60)}:${iki(Math.floor(n % 60))}`;
 
 // ------------------------------------------------------------------ yazı
@@ -151,6 +152,7 @@ export function acilir(dugme, html, hazir, sinif = '') {
 export const menuHtml = (l, baslikMetni = '') => `${baslikMetni ? `<h2 class="mj-menu-bas">${esc(baslikMetni)}</h2>` : ''}<div class="mj-menu">${l.map(([is, sim, ad, alt, sec]) => `<button type="button" data-m="${esc(is)}" ${sec ? 'aria-pressed="true"' : ''}>${sim ? im(sim, 18) : ''}<span>${esc(ad)}${alt ? `<small>${esc(alt)}</small>` : ''}</span>${sec ? im('tik', 16) : ''}</button>`).join('')}</div>`;
 export const menuAc = (dugme, l, sec, baslikMetni) => acilir(dugme, menuHtml(l, darEkran() ? baslikMetni : ''), (m, kapat) => { m.onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; kapat(); sec(b.dataset.m); }; });
 
+export const videoAc = (adres, alt = '') => modal(`<div class="mj-gs-ust"><span><b>${esc(alt)}</b></span><button type="button" class="cb" data-kapat aria-label="Kapat">${im('kapat', 22)}</button></div><div class="mj-gs"><figure><video src="${esc(adres)}" controls autoplay playsinline></video></figure></div>`, null, 'mj-goster');
 // ------------------------------------------------------------------ fotoğraf penceresi: yana kaydırılır
 export function goster(liste, i = 0, alt = '') {
   modal(`<div class="mj-gs-ust"><span><b>${esc(alt)}</b><em></em></span><button type="button" class="cb" data-kapat aria-label="Kapat">${im('kapat', 22)}</button></div>

@@ -1,6 +1,6 @@
 // Barbossa ERP - Mesajlar: kişi kartı. Kim olduğu, müşteri mi, isteği, siparişi, takibi, etiketleri, notları, öteki kanaldaki yazışması
 import { $, esc, bildir, modal, sade } from './ortak.js';
-import { M, kisi, sonKayit, hal, digerYazismalar, ilkYazdi, kartYaz, etiketAc, birlestir, notYaz, hatirlat, olayYaz } from './mesaj-veri.js';
+import { M, kisi, sonKayit, hal, digerYazismalar, ilkYazdi, kartYaz, etiketAc, birlestir, musterisi, musteriBagla, musteriListesi, musteriYap, notYaz, hatirlat } from './mesaj-veri.js';
 import { KANAL, im, av, rozetK, acilir, goster, ileriZaman, listeZaman, menuAc, saatSec, tamZaman } from './mesaj-ortak.js';
 
 const HAL = { bekliyor: 'Bekliyor', cevap: 'Cevaplandı', kapali: 'Kapalı' };
@@ -10,19 +10,20 @@ const hepsi = (g) => [g, ...digerYazismalar(g)];
 const fotolar = (g) => hepsi(g).flatMap((x) => x.kayitlar).filter((r) => r.tur === 'foto').sort((a, b) => b.z - a.z).flatMap((r) => r.dosya);
 
 export function kartHtml(g) {
-  const k = kisi(g), diger = digerYazismalar(g).filter(sonKayit), foto = [...new Set(fotolar(g))], notlar = hepsi(g).flatMap((x) => x.kayitlar).filter((r) => r.yon === 'not').sort((a, b) => b.z - a.z), kanallar = [...new Set(hepsi(g).map((x) => x.kanal))];
+  const k = kisi(g), mus = musterisi(k), diger = digerYazismalar(g).filter(sonKayit), foto = [...new Set(fotolar(g))], notlar = hepsi(g).flatMap((x) => x.kayitlar).filter((r) => r.yon === 'not').sort((a, b) => b.z - a.z), kanallar = [...new Set(hepsi(g).map((x) => x.kanal))];
   const satir = (ad, deger) => `<div><dt>${ad}</dt><dd>${deger}</dd></div>`;
   return `<header class="mj-kart-bas"><button type="button" class="cb mj-dar" data-is="karttan" aria-label="Yazışmaya dön">${im('geri', 22)}</button><b class="mj-dar">Kişi kartı</b></header>
-    <div class="mj-kk">${av(k.ad, '', 'buyuk')}<div><h2>${esc(k.ad)}</h2><p>${k.musteri ? `<span class="mj-cip yes">${esc(k.musteri)}</span>` : '<span class="mj-cip">Müşteri değil</span>'}${kanallar.map(rozetK).join('')}</p></div></div>
+    <div class="mj-kk">${av(k.ad, '', 'buyuk')}<div><h2>${esc(k.ad)}</h2><p>${mus ? `<span class="mj-cip yes">${esc(mus.asama)}</span>` : '<span class="mj-cip">Müşteri değil</span>'}${kanallar.map(rozetK).join('')}</p></div></div>
     <dl class="mj-bilgi">
+      ${mus?.adres ? satir('Müşteri', `<a class="mj-musteri" href="${mus.adres}" title="Müşteri kartını aç">${esc(mus.ad)}</a>`) : ''}
       ${satir('Telefon', k.tel ? `<a href="tel:${esc(k.tel.replace(/[^\d+]/g, ''))}">${esc(k.tel)}</a><button type="button" class="mj-minik" data-is="kopyala" data-v="${esc(k.tel)}" aria-label="Telefonu kopyala" title="Kopyala">${im('kopya', 15)}</button>` : '<button type="button" class="metin-btn ic" data-is="telYaz">Ekle</button>')}
       ${k.kadi ? satir(kanallar.includes('ig') ? 'Instagram' : 'Kullanıcı', `@${esc(k.kadi)}`) : ''}
       ${satir('Hitap', `<button type="button" class="metin-btn ic" data-is="hitapYaz" title="Hazır yazılar bu adla başlar">${k.hitap ? esc(k.hitap) : 'Ekle'}</button>`)}
       ${satir('Nereden', `${esc(k.kaynak)}${k.reklam ? `<small>${esc(k.reklam)}</small>` : ''}`)}
       ${ilkYazdi(g) ? satir('İlk yazdı', tamZaman(Math.min(...hepsi(g).map(ilkYazdi).filter(Boolean)))) : ''}
     </dl>
-    ${k.musteri ? '' : `<div class="mj-kkutu"><b>Müşteri kartı yok</b><p>Ciddi görüşme başlayınca aç; her yazan müşteri listesine girmez.</p><div><button type="button" class="btn kucuk" data-is="musteriYap">${im('kisiArti', 16)}Müşteri yap</button><button type="button" class="btn kucuk ikincil" data-is="bagla">${im('bag', 15)}Var olana bağla</button></div></div>`}
-    ${k.siparis ? bolum('Sipariş', kutu(k.siparis)) : ''}
+    ${mus ? '' : `<div class="mj-kkutu"><b>Müşteri kartı yok</b><p>Ciddi görüşme başlayınca aç; her yazan müşteri listesine girmez.</p><div><button type="button" class="btn kucuk" data-is="musteriYap">${im('kisiArti', 16)}Müşteri yap</button><button type="button" class="btn kucuk ikincil" data-is="bagla">${im('bag', 15)}Var olana bağla</button></div></div>`}
+    ${mus?.siparis ? bolum('Sipariş', kutu(mus.siparis)) : ''}
     ${k.istek ? bolum('İstek', `${kutu(k.istek)}<button type="button" class="btn tam" data-is="teklif">${im('teklif', 17)}Teklif hazırla</button>`) : ''}
     ${bolum('Takip', g.hatirlat ? `<div class="mj-takip">${im('zil', 17)}<span>${ileriZaman(g.hatirlat)}</span><button type="button" class="mj-minik" data-is="hatirSil" aria-label="Hatırlatmayı kaldır" title="Kaldır">${im('kapat', 14)}</button></div>` : `<p class="mj-sol-yazi">${esc(k.takip || (k.istek ? 'Teklif gidince 2., 7. ve 10. gün hatırlatılır.' : 'Hatırlatma kurulmadı.'))}</p>`, `<button type="button" class="metin-btn ic" data-is="hatirlat">Hatırlat</button>`)}
     ${bolum('Etiketler', `<div class="mj-cipler">${k.etiket.map((e) => `<span class="mj-cip">${esc(e)}<button type="button" data-is="etiketSil" data-v="${esc(e)}" aria-label="${esc(e)} etiketini kaldır">${im('kapat', 11)}</button></span>`).join('')}<button type="button" class="mj-cip ekle" data-is="etiket">${im('arti', 12)}Etiket</button></div>`)}
@@ -91,16 +92,20 @@ export const kartIsleri = {
     const k = kisi(g);
     modal(`<h2>Müşteri yap</h2><form id="mj-my"><label for="mj-my-ad">Ad soyad ya da firma</label><input id="mj-my-ad" value="${esc(/[_\d]/.test(k.ad) ? '' : k.ad)}" placeholder="${esc(k.ad)}" autocomplete="off" required><label for="mj-my-tel">Telefon</label><input id="mj-my-tel" type="tel" value="${esc(k.tel || '')}" autocomplete="off"><label for="mj-my-hitap">Hitap</label><input id="mj-my-hitap" value="${esc(k.hitap || '')}" placeholder="Deniz Bey" autocomplete="off">
       <div class="dugmeler" style="margin-top:14px"><button class="btn">Müşteri yap</button><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div></form>`, (m, kapat) => {
-      $('#mj-my', m).onsubmit = (e) => { e.preventDefault(); kartYaz(k, { ad: $('#mj-my-ad', m).value.trim(), tel: $('#mj-my-tel', m).value.trim(), hitap: $('#mj-my-hitap', m).value.trim(), musteri: 'Aday' }); olayYaz(g, 'Müşteri kartı açıldı'); kapat(); bildir(`${k.ad} müşteri oldu`); };
+      $('#mj-my', m).onsubmit = async (e) => {
+        e.preventDefault();
+        const d = $('.btn', e.target), al = (x) => $(`#mj-my-${x}`, m).value.trim(); d.disabled = true;
+        try { const var_ = await musteriYap(g, { ad: al('ad'), tel: al('tel'), hitap: al('hitap') }); kapat(); bildir(var_ ? `${var_} zaten müşteri listende; yazışma onun kartına bağlandı` : `${k.ad} müşteri listesine eklendi`); } catch (h) { d.disabled = false; bildir(h.message, true); }
+      };
       if (matchMedia('(hover: hover)').matches) $('#mj-my-ad', m).focus();
     });
   },
   bagla: (b, g) => {
-    const k = kisi(g), l = [...M.kisiler.values()].filter((x) => x !== k && x.musteri);
-    modal(`<h2>Hangi müşteri?</h2><p class="soluk" style="margin:3px 0 10px">${esc(k.ad)} ile aynı kişiyse yazışmaları tek kartta birleşir.</p><input type="search" placeholder="Ad ya da telefon" aria-label="Müşteri ara" autocomplete="off"><div class="mj-baglist"></div><div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => {
-      const ciz = () => { const w = sade($('input', m).value); $('.mj-baglist', m).innerHTML = l.filter((x) => sade(`${x.ad} ${x.tel}`).includes(w)).map((x) => `<button type="button" data-k="${x.id}">${av(x.ad)}<span><b>${esc(x.ad)}</b><small>${esc([x.musteri, x.tel].filter(Boolean).join(', '))}</small></span></button>`).join('') || '<p class="soluk">Bulunamadı.</p>'; };
+    const k = kisi(g), l = musteriListesi(k);
+    modal(`<h2>Hangi müşteri?</h2><p class="soluk" style="margin:3px 0 10px">${esc(k.ad)} ${M.gercek ? 'bu müşterinin kartına bağlanır; siparişi yazışmanın yanında görünür.' : 'ile aynı kişiyse yazışmaları tek kartta birleşir.'}</p><input type="search" placeholder="Ad ya da telefon" aria-label="Müşteri ara" autocomplete="off"><div class="mj-baglist"></div><div class="dugmeler"><button type="button" class="btn ikincil" data-kapat>Vazgeç</button></div>`, (m, kapat) => {
+      const ciz = () => { const w = sade($('input', m).value); $('.mj-baglist', m).innerHTML = l.filter((x) => sade(`${x.ad} ${x.tel}`).includes(w)).map((x) => `<button type="button" data-k="${x.id}">${av(x.ad)}<span><b>${esc(x.ad)}</b><small>${esc([x.asama, x.tel].filter(Boolean).join(', '))}</small></span></button>`).join('') || '<p class="soluk">Bulunamadı.</p>'; };
       $('input', m).oninput = ciz; ciz();
-      $('.mj-baglist', m).onclick = (e) => { const d = e.target.closest('[data-k]'); if (!d) return; const h = M.kisiler.get(d.dataset.k); birlestir(k, h); kapat(); bildir(`${h.ad} kartına bağlandı`); };
+      $('.mj-baglist', m).onclick = async (e) => { const d = e.target.closest('[data-k]'); if (!d) return; d.disabled = true; try { const ad = await musteriBagla(g, d.dataset.k); kapat(); bildir(`${ad} kartına bağlandı`); } catch (h) { d.disabled = false; bildir(h.message, true); } };
     });
   },
 };

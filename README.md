@@ -16,7 +16,7 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `web/js/hatirlatma.js` | Hatırlatmalar: günü yaklaşan ödeme ve alacaklar, senetler, erteleme; zil ve günlük pencere |
 | `web/js/personel.js`, `duzenli.js` | Personel (maaş, alacak, verilen para); düzenli ödemeler ve abonelikler |
 | `web/js/tekne.js`, `musteri.js` | Siparişler, teslim takvimi, tekne sayfası, üretim takibi; müşteriler ve cari |
-| `web/js/mesaj.js`, `mesaj-veri.js`, `mesaj-paket.js`, `mesaj-kart.js`, `mesaj-ortak.js`, `mesaj-ornek.js`, `web/css/mesaj.css` | CRM > Mesajlar (`#/crm/mesajlar`): WhatsApp, Instagram ve Facebook yazışmaları tek ekranda. Liste, yazışma ve kişi kartı; hazır paketler, şablonlar, notlar. Yalnız açılınca iner, sınıfları `mj-` ile başlar. 1. aşama: veriler örnektir (`mesaj-ornek.js`), bellekte durur, hiçbir şey yazılmaz ve gönderilmez; bağlantı kurulunca yalnız `mesaj-veri.js` değişir |
+| `web/js/mesaj.js`, `mesaj-veri.js`, `mesaj-gercek.js`, `mesaj-paket.js`, `mesaj-kart.js`, `mesaj-bagla.js`, `mesaj-ortak.js`, `mesaj-ornek.js`, `web/css/mesaj.css` | CRM > Mesajlar (`#/crm/mesajlar`): WhatsApp, Instagram ve Facebook yazışmaları tek ekranda. Liste, yazışma ve kişi kartı; hazır paketler, şablonlar, notlar. Yalnız açılınca iner, sınıfları `mj-` ile başlar. Ekranlar yalnız `mesaj-veri.js`'ten okur ve oraya yazar: bağlı numara varsa iş `mesaj-gercek.js`'e gider (`mesaj_*` tabloları, canlı dinlenir), yoksa `mesaj-ornek.js`'teki örnekler bellekte durur, hiçbir şey yazılmaz ve gönderilmez. Numara `mesaj-bagla.js` penceresinden bağlanır. "Müşteri yap" ERP'nin kendi müşteri kartını açar |
 | `web/js/satinalma.js`, `fis.js`, `siparisdosya.js` | Satın alma ekranı ve sekmeleri; fiş (mal gelişi, ödeme, ek masraf); satın almacıya giden metin, PDF, Excel, CSV (hiçbirinde fiyat yazmaz) |
 | `web/js/tedarikci.js`, `malzeme.js`, `maliyet.js` | Tedarikçi seçme penceresi ve kartları; envanter; kabuk, kalıp ve tekne maliyeti |
 | `web/js/gunluk.js`, `gecmis.js` | Değişiklik günlüğü (her yazmanın önceki ve sonraki hâli) ve geri alma |
@@ -37,6 +37,8 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `supabase/functions/admin-users` | Yönetici işlemleri: kullanıcı ekleme, şifre sıfırlama, kilitleme |
 | `supabase/functions/push` | Usta talepleri için web push bildirimleri |
 | `supabase/functions/gunluk` | Zamanlayıcının çağırdığı iş: kurları kaydeder, vakti gelen telefon bildirimlerini dakikasında gönderir. Zamanlayıcı (`0005_her_dakika.sql`) her dakika bakar, çeyrek saatler dışında yalnız o dakikaya yazılmış bir bildirim varsa çağırır. `kapi.ts`: Barbossa uygulamasının sohbetinden gelen alarm istekleri; şifre yoktur, GitHub Actions'ın kimlik jetonuna (OIDC) bakılır |
+| `supabase/functions/mesaj-kapi` | Meta'nın WhatsApp mesajlarını yolladığı adres. İmzayı denetler, ham kaydı `mesaj_olay`'a yazar, yazışmaya işler (`cozucu.ts`), gelen dosyayı kapalı `mesaj` deposuna alır, telefona bildirim gönderir. 5 dakikada bir çalışan zamanlayıcı işlenemeyeni yeniden denetir ve sabah bildirimini gönderir |
+| `supabase/functions/mesaj-gonder` | Programdan giden mesajlar: sıraya yazar, Meta'ya tek tek ve sırayla yollar. Meta bağlantısını da kurar: anahtarlar Supabase'in gizli kasasında (Vault) durur, programa geri verilmez. `ortak.ts` iki fonksiyonda aynıdır, birini değiştirince öbürüne kopyalanır |
 | `scripts/veri_uret.py` | Excel "App Veri" sayfasının CSV'sinden `seed.sql` üretir |
 | `scripts/test/` | Yerel PostgreSQL üzerinde RLS testleri |
 

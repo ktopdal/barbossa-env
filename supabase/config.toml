@@ -8,3 +8,11 @@ verify_jwt = true
 # Zamanlayıcı gizli başlığı, program oturumu gönderir; ikisini de fonksiyon kendisi denetler
 [functions.gunluk]
 verify_jwt = false
+
+# Meta'nın imzasını ve zamanlayıcının gizli başlığını fonksiyon kendisi denetler
+[functions.mesaj-kapi]
+verify_jwt = false
+
+# Program oturumu gönderir; fonksiyon oturumu ve rolü kendisi denetler, uzun gönderimi kendi kendine gizli başlıkla sürdürür
+[functions.mesaj-gonder]
+verify_jwt = false
