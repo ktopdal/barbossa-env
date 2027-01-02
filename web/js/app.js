@@ -90,10 +90,13 @@ const MENU = [
     ['Ana panel', '#/', /^#?\/?$/, 'panel'],
     ['Hatırlatmalar', '#/hatirlatma', /^#\/hatirlatma/, 'zil', aktifSayi, true],
     ['Siparişler', '#/siparisler', /^#\/(siparisler|tekne\/|secim\/)/, 'tekne', () => V.siparisler.length],
-    ['Müşteriler', '#/musteriler', /^#\/(musteri|ozet)/, 'musteri'],
     ['Finans', '#/nakit', /^#\/nakit/, 'finans'],
     ['Personel', '#/personel', /^#\/personel/, 'personel', () => V.personel.filter((p) => !p.ayrildi).length],
     ['Belgelerim', '#/belgelerim', /^#\/belgelerim/, 'dosya'],
+  ]],
+  ['CRM', [
+    ['Mesajlar', '#/crm/mesajlar', /^#\/crm\/mesajlar/, 'mesaj', () => 'örnek'],
+    ['Müşteriler', '#/musteriler', /^#\/(musteri|ozet)/, 'musteri'],
   ]],
   ['ÜRETİM VE TEDARİK', [
     ['Üretim takibi', '#/uretim', /^#\/uretim/, 'uretim'],
@@ -118,8 +121,8 @@ const menuDiger = () => [['', [
 const menu = () => (yonetici() ? MENU : menuDiger());
 const duzMenu = () => [...menu().flatMap(([, l]) => l), ...(yonetici() ? DIGER : [])];
 const aramaMenusu = () => [...MENU.flatMap(([, l]) => l), ...DIGER.map(([ad, h, d, ik, guncel]) => [V.h ? guncel() : ad, h, d, ik])];
-// Telefonda alt çubuk: [menüdeki adı, kısa adı]. Teklif: sayfası yapılana kadar yalnız düğme
-const ALT = [['Ana panel', 'Panel'], ['Siparişler', 'Siparişler'], [null, 'Teklif', 'teklif'], ['Satın alma', 'Satın alma'], ['Finans', 'Finans']];
+// Telefonda alt çubuk: [menüdeki adı, kısa adı]. CRM şimdilik Mesajlar'ı açar; Teklif de onun içine gelecek
+const ALT = [['Ana panel', 'Panel'], ['Siparişler', 'Siparişler'], ['Mesajlar', 'CRM'], ['Satın alma', 'Satın alma'], ['Finans', 'Finans']];
 
 function menuKur() {
   const acik = !!D.ben, yon = yonetici();
@@ -229,6 +232,7 @@ const ROTALAR = [
   [/^#?\/?$/, () => (yonetici() ? gorPanel() : gorUstaAna())],
   [/^#\/siparisler$/, gorSiparisler, Y],
   [/^#\/tekne\/(\d+)$/, gorTekne, Y],
+  [/^#\/crm\/mesajlar(?:\/(\w+)(?:\/(kart))?)?$/, async (...p) => (await import('./mesaj.js')).gorMesajlar(...p), Y], // yalnız açılınca iner
   [/^#\/musteriler$/, gorMusteriler, Y],
   [/^#\/musteri\/([\w%:.-]+)$/, gorMusteri, Y],
   [/^#\/nakit(?:\/(ozet|hafta|hareket|duzenli|plan|kur))?(?:\/(\d+))?$/, gorFinans, Y],

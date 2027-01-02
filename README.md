@@ -16,6 +16,7 @@ Telefona kurulan (PWA) tekne üretim, satın alma ve para takibi. Adres: env.bar
 | `web/js/hatirlatma.js` | Hatırlatmalar: günü yaklaşan ödeme ve alacaklar, senetler, erteleme; zil ve günlük pencere |
 | `web/js/personel.js`, `duzenli.js` | Personel (maaş, alacak, verilen para); düzenli ödemeler ve abonelikler |
 | `web/js/tekne.js`, `musteri.js` | Siparişler, teslim takvimi, tekne sayfası, üretim takibi; müşteriler ve cari |
+| `web/js/mesaj.js`, `mesaj-veri.js`, `mesaj-paket.js`, `mesaj-kart.js`, `mesaj-ortak.js`, `mesaj-ornek.js`, `web/css/mesaj.css` | CRM > Mesajlar (`#/crm/mesajlar`): WhatsApp, Instagram ve Facebook yazışmaları tek ekranda. Liste, yazışma ve kişi kartı; hazır paketler, şablonlar, notlar. Yalnız açılınca iner, sınıfları `mj-` ile başlar. 1. aşama: veriler örnektir (`mesaj-ornek.js`), bellekte durur, hiçbir şey yazılmaz ve gönderilmez; bağlantı kurulunca yalnız `mesaj-veri.js` değişir |
 | `web/js/satinalma.js`, `fis.js`, `siparisdosya.js` | Satın alma ekranı ve sekmeleri; fiş (mal gelişi, ödeme, ek masraf); satın almacıya giden metin, PDF, Excel, CSV (hiçbirinde fiyat yazmaz) |
 | `web/js/tedarikci.js`, `malzeme.js`, `maliyet.js` | Tedarikçi seçme penceresi ve kartları; envanter; kabuk, kalıp ve tekne maliyeti |
 | `web/js/gunluk.js`, `gecmis.js` | Değişiklik günlüğü (her yazmanın önceki ve sonraki hâli) ve geri alma |
