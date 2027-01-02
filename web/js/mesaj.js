@@ -226,16 +226,19 @@ function kayitHtml(g, k, r, ard, paketSonu) {
 function akisCiz() {
   const g = secilen();
   if (!g) return;
-  const k = kisi(g), l = [], x = g.kayitlar;
-  let gun = '';
+  const k = kisi(g), gunler = [], x = g.kayitlar;
+  let gun = '', l = [];
   x.forEach((r, i) => {
     const b = gunBaslik(r.z), o = x[i - 1], yeniGun = b !== gun;
-    if (yeniGun) { l.push([`gun:${b}`, `<div class="mj-gun"><span>${b}</span></div>`]); gun = b; }
+    if (yeniGun) { gunler.push([b, l = []]); gun = b; }
     if (S.cizgi?.g === g.id && S.cizgi.r === r.id) l.push(['cizgi', '<div class="mj-cizgi"><span>Yeni</span></div>']);
     l.push([r.id, kayitHtml(g, k, r, !yeniGun && o?.yon === r.yon && o.kim === r.kim && r.z - o.z < 3e5, r.paket && x[i + 1]?.paket !== r.paket && g.gonderim?.ad !== r.paket)]);
   });
-  if (!x.length) l.push(['bos', `<div class="mj-olay"><span>Henüz mesaj yok. İlk mesaj WhatsApp’ta onaylı şablonla gider.</span></div>`]);
-  yamala($('#mj-akis-ic'), l);
+  const kok = $('#mj-akis-ic');
+  if (!x.length) { yamala(kok, [['bos', '<div class="mj-olay"><span>Henüz mesaj yok. İlk mesaj WhatsApp’ta onaylı şablonla gider.</span></div>']]); return; }
+  // Her gün kendi kutusunda durur: yukarıda asılı kalan gün adını sıradaki gün iter
+  yamala(kok, gunler.map(([b]) => [`gun:${b}`, `<section class="mj-gunluk"><div class="mj-gun"><span>${b}</span></div><div></div></section>`]));
+  gunler.forEach(([, y], i) => yamala(kok.children[i].lastElementChild, y));
 }
 const altta = () => { const a = $('#mj-akis'); return a && a.scrollHeight - a.scrollTop - a.clientHeight < 90; };
 const enAlta = (yumusak) => { const a = $('#mj-akis'); if (a) a.scrollTo({ top: a.scrollHeight, behavior: yumusak && farede() ? 'smooth' : 'auto' }); };
