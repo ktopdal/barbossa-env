@@ -39,7 +39,7 @@ async function kaynakBul() {
   const r = !navigator.onLine ? { error: { message: 'network' } } : await Promise.race([sb.from('mesaj_hat').select('*').order('olusturma'), new Promise((ok) => setTimeout(ok, 6000, { error: { message: 'network' } }))]).catch((e) => ({ error: e }));
   const kopuk = r.error && /network|fetch|load failed/i.test(r.error.message || '');
   M.hatlar = r.data || [];
-  if (cihaz('mesaj-kaynak') === 'ornek' || (!M.hatlar.length && !(kopuk && cihaz('mesaj-son') === 'gercek'))) { if (M.gercek) { M.gercek = false; M.ben = BEN; kur(); } return; }
+  if (cihaz('mesaj-kaynak') === 'ornek' || (!M.hatlar.length && !(kopuk && cihaz('mesaj-son') === 'gercek'))) { if (!kopuk && !M.hatlar.length) cihaz('mesaj-son', 'ornek'); if (M.gercek) { M.gercek = false; M.ben = BEN; kur(); } return; }
   saatler.forEach(clearTimeout); saatler.clear();
   M.gercek = true; M.ben = String(D.ben?.ad_soyad || D.ben?.kullanici_adi || BEN).trim().split(/\s+/)[0]; M.gorusmeler = []; M.kisiler = new Map();
   try {
